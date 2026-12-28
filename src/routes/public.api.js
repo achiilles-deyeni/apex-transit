@@ -11,7 +11,12 @@ const {
   otpRequestLimiter,
   otpVerifyLimiter,
   bookingLimiter,
+  paymentLimiter,
 } = require('../middleware/rateLimit');
+const {
+  initializePaystackPayment,
+  verifyPaystackPayment,
+} = require('../services/payment.service');
 const {
   requestOtp,
   verifyOtp,
@@ -278,6 +283,38 @@ router.get(
         pickup: booking.pickupStopId ? booking.pickupStopId.name : '',
         dropoff: booking.dropoffStopId ? booking.dropoffStopId.name : '',
       },
+    });
+  })
+);
+
+const initPaymentSchema = z.object({
+  accessToken: z.string().min(16).max(200),
+});
+
+router.post(
+  '/payments/initialize',
+  verifyCsrf,
+  paymentLimiter,
+  validate(initPaymentSchema),
+  asyncHandler(async (req, res) => {
+    const result = await initializePaystackPayment({
+      accessToken: req.body.accessToken,
+    });
+    res.json({
+      ok: true,
+      payment: result,
+    });
+  })
+);
+
+router.get(
+  '/payments/verify/:reference',
+  paymentLimiter,
+  asyncHandler(async (req, res) => {
+    const result = await verifyPaystackPayment(req.params.reference);
+    res.json({
+      ok: true,
+      ...result,
     });
   })
 );

@@ -12,6 +12,7 @@ const { sanitizeRequest } = require('./middleware/sanitize');
 const { ensureCsrfToken } = require('./middleware/csrf');
 const { generalApiLimiter } = require('./middleware/rateLimit');
 const { notFoundHandler, errorHandler } = require('./middleware/errors');
+const webhookRoutes = require('./routes/webhook.routes');
 const publicApiRoutes = require('./routes/public.api');
 
 function createApp({ sessionStore = null } = {}) {
@@ -45,8 +46,8 @@ function createApp({ sessionStore = null } = {}) {
   app.use(compression());
   app.use(express.static(path.join(__dirname, 'public'), { maxAge: env.NODE_ENV === 'production' ? '7d' : 0 }));
 
-  // NOTE: Paystack webhook route MUST be mounted before express.json() so it receives the raw Buffer.
-  // Phase 3 will mount `app.use('/api/webhooks', webhookRoutes)` right here.
+  // Paystack webhook route MUST be mounted BEFORE express.json() so it receives the raw Buffer.
+  app.use('/api/webhooks', webhookRoutes);
 
   app.use(express.json({ limit: '100kb' }));
   app.use(express.urlencoded({ extended: false, limit: '100kb' }));
