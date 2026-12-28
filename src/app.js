@@ -1,0 +1,92 @@
+'use strict';
+
+const path = require('path');
+const express = require('express');
+const helmet = require('helmet');
+const compression = require('compression');
+const session = require('express-session');
+const MongoStore = require('connect-mongo');
+const mongoose = require('mongoose');
+const { env } = require('./config/env');
+const { sanitizeRequest } = require('./middleware/sanitize');
+const { ensureCsrfToken } = require('./middleware/csrf');
+const { generalApiLimiter } = require('./middleware/rateLimit');
+const { notFoundHandler, errorHandler } = require('./middleware/errors');
+const publicApiRoutes = require('./routes/public.api');
+
+function createApp({ sessionStore = null } = {}) {
+  const app = express();
+
+  if (env.TRUST_PROXY > 0) {
+    app.set('trust proxy', env.TRUST_PROXY);
+  }
+
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, 'views'));
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'", 'https://js.paystack.co'],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:', 'blob:'],
+          connectSrc: ["'self'", 'https://api.paystack.co'],
+          frameSrc: ['https://checkout.paystack.com'],
+          fontSrc: ["'self'", 'data:'],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+        },
+      },
+    })
+  );
+
+  app.use(compression());
+  app.use(express.static(path.join(__dirname, 'public'), { maxAge: env.NODE_ENV === 'production' ? '7d' : 0 }));
+
+  // NOTE: Paystack webhook route MUST be mounted before express.json() so it receives the raw Buffer.
+  // Phase 3 will mount `app.use('/api/webhooks', webhookRoutes)` right here.
+
+  app.use(express.json({ limit: '100kb' }));
+  app.use(express.urlencoded({ extended: false, limit: '100kb' }));
+  app.use(sanitizeRequest);
+
+  // Session store (MongoStore in dev/prod; default MemoryStore only when explicitly overridden in tests)
+  const store =
+    sessionStore ||
+    (env.NODE_ENV === 'test'
+      ? undefined
+      : MongoStore.create({
+          client: mongoose.connection.getClient(),
+          collectionName: 'sessions',
+          ttl: 60 * 60 * 24,
+        }));
+
+  app.use(
+    session({
+      name: 'apx_sid',
+      secret: env.SESSION_SECRET,
+      resave: false,
+      saveUninitialized: false,
+      store,
+      cookie: {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: env.NODE_ENV === 'production',
+        maxAge: 24 * 60 * 60 * 1000,
+      },
+    })
+  );
+
+  app.use(ensureCsrfToken);
+
+  app.use('/api', generalApiLimiter, publicApiRoutes);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
+
+module.exports = { createApp };

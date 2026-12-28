@@ -1,0 +1,285 @@
+'use strict';
+
+const express = require('express');
+const { z } = require('zod');
+const { Route, Stop } = require('../models');
+const { env } = require('../config/env');
+const { AppError, asyncHandler } = require('../middleware/errors');
+const { validate } = require('../middleware/validate');
+const { verifyCsrf } = require('../middleware/csrf');
+const {
+  otpRequestLimiter,
+  otpVerifyLimiter,
+  bookingLimiter,
+} = require('../middleware/rateLimit');
+const {
+  requestOtp,
+  verifyOtp,
+  VERIFIED_SESSION_MINUTES,
+  getVerifiedPhoneFromToken,
+} = require('../services/otp.service');
+const {
+  getGlobalSettings,
+  listAvailableTrips,
+  getTripDetails,
+  createHoldOrReservation,
+  getBookingByAccessToken,
+  getBookingsForVerifiedPhone,
+} = require('../services/booking.service');
+const { formatAccraDateTime, formatPesewas } = require('../utils/time');
+
+const router = express.Router();
+
+const OTP_COOKIE_BOOKING = 'apx_otp_booking';
+const OTP_COOKIE_LOOKUP = 'apx_otp_lookup';
+
+function getCookie(req, name) {
+  const header = req.headers.cookie;
+  if (!header) return null;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    if (key === name) {
+      return decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return null;
+}
+
+const objectIdString = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid identifier');
+
+const otpRequestSchema = z.object({
+  phone: z.string().min(9).max(20),
+  purpose: z.enum(['booking', 'lookup']),
+});
+
+const otpVerifySchema = z.object({
+  phone: z.string().min(9).max(20),
+  purpose: z.enum(['booking', 'lookup']),
+  code: z.string().regex(/^\d{6}$/, 'Verification code must be 6 digits'),
+});
+
+const createBookingSchema = z.object({
+  tripId: objectIdString,
+  pickupStopId: objectIdString,
+  dropoffStopId: objectIdString,
+  contactName: z.string().trim().min(2, 'Please enter your full name').max(100),
+  email: z.string().trim().email('Invalid email address').max(160).optional().or(z.literal('')),
+  seatCount: z.coerce.number().int().min(1).max(20).default(1),
+  bookingType: z.enum(['pay_now', 'reservation']),
+});
+
+router.get('/health', asyncHandler(async (_req, res) => {
+  const mongoose = require('mongoose');
+  const dbOk = mongoose.connection.readyState === 1;
+  res.status(dbOk ? 200 : 503).json({
+    ok: dbOk,
+    timezone: 'Africa/Accra',
+    timestamp: new Date().toISOString(),
+  });
+}));
+
+router.get('/csrf-token', (req, res) => {
+  res.json({ csrfToken: req.session ? req.session.csrfToken : '' });
+});
+
+router.get('/config/public', asyncHandler(async (_req, res) => {
+  const settings = await getGlobalSettings();
+  res.json({
+    currency: 'GHS',
+    timezone: 'Africa/Accra',
+    checkoutHoldMinutes: settings.checkoutHoldMinutes,
+    reservationHours: settings.reservationHours,
+    maxSeatsPerBooking: settings.maxSeatsPerBooking,
+    freePerksText: settings.freePerksText,
+    supportContacts: (settings.supportContacts || []).sort((a, b) => a.order - b.order),
+  });
+}));
+
+router.get('/routes', asyncHandler(async (_req, res) => {
+  const [routes, stops] = await Promise.all([
+    Route.find({ isActive: true }).sort({ name: 1 }).lean(),
+    Stop.find({ isActive: true }).lean(),
+  ]);
+  const stopMap = new Map(stops.map((s) => [String(s._id), s]));
+
+  const payload = routes.map((r) => ({
+    _id: String(r._id),
+    name: r.name,
+    code: r.code,
+    origin: r.origin,
+    destination: r.destination,
+    stops: (r.stops || [])
+      .filter((s) => s.isActive && stopMap.has(String(s.stopId)))
+      .sort((a, b) => a.order - b.order)
+      .map((s) => {
+        const st = stopMap.get(String(s.stopId));
+        return {
+          stopId: String(st._id),
+          name: st.name,
+          landmark: st.landmark || '',
+          order: s.order,
+          canPickup: s.canPickup,
+          canDropoff: s.canDropoff,
+        };
+      }),
+  }));
+
+  res.json({ routes: payload });
+}));
+
+router.get('/trips', asyncHandler(async (req, res) => {
+  const routeId = typeof req.query.routeId === 'string' && req.query.routeId ? req.query.routeId : null;
+  const date = typeof req.query.date === 'string' && req.query.date ? req.query.date : null;
+
+  if (routeId && !/^[0-9a-fA-F]{24}$/.test(routeId)) {
+    throw new AppError(400, 'INVALID_ROUTE_ID', 'Invalid route filter.');
+  }
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    throw new AppError(400, 'INVALID_DATE', 'Date must be YYYY-MM-DD.');
+  }
+
+  const trips = await listAvailableTrips({ routeId, date });
+  res.json({ trips });
+}));
+
+router.get('/trips/:id', asyncHandler(async (req, res) => {
+  const trip = await getTripDetails(req.params.id);
+  res.json({ trip });
+}));
+
+router.post(
+  '/otp/request',
+  verifyCsrf,
+  otpRequestLimiter,
+  validate(otpRequestSchema),
+  asyncHandler(async (req, res) => {
+    const result = await requestOtp(req.body);
+    res.json({
+      ok: true,
+      phoneE164: result.phoneE164,
+      expiresAt: result.expiresAt,
+      cooldownSeconds: result.cooldownSeconds,
+      ...(result.devOtp ? { devOtp: result.devOtp } : {}),
+    });
+  })
+);
+
+router.post(
+  '/otp/verify',
+  verifyCsrf,
+  otpVerifyLimiter,
+  validate(otpVerifySchema),
+  asyncHandler(async (req, res) => {
+    const result = await verifyOtp(req.body);
+    const cookieName = result.purpose === 'lookup' ? OTP_COOKIE_LOOKUP : OTP_COOKIE_BOOKING;
+    res.cookie(cookieName, result.verifiedToken, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: env.NODE_ENV === 'production',
+      maxAge: VERIFIED_SESSION_MINUTES * 60 * 1000,
+      path: '/',
+    });
+    res.json({
+      ok: true,
+      phoneE164: result.phoneE164,
+      purpose: result.purpose,
+      expiresAt: result.verifiedSessionExpiresAt,
+    });
+  })
+);
+
+router.post(
+  '/bookings',
+  verifyCsrf,
+  bookingLimiter,
+  validate(createBookingSchema),
+  asyncHandler(async (req, res) => {
+    const otpToken = getCookie(req, OTP_COOKIE_BOOKING);
+    const verifiedPhone = await getVerifiedPhoneFromToken(otpToken, 'booking');
+    if (!verifiedPhone) {
+      throw new AppError(
+        401,
+        'PHONE_VERIFICATION_REQUIRED',
+        'Please verify your phone number by SMS code before booking.'
+      );
+    }
+
+    const { booking, accessToken, trip, route } = await createHoldOrReservation({
+      ...req.body,
+      phoneE164: verifiedPhone,
+    });
+
+    res.status(201).json({
+      ok: true,
+      booking: {
+        _id: String(booking._id),
+        bookingRef: booking.bookingRef,
+        status: booking.status,
+        bookingType: booking.bookingType,
+        seatCount: booking.seatCount,
+        unitFarePesewas: booking.unitFarePesewas,
+        totalAmountPesewas: booking.totalAmountPesewas,
+        totalFormatted: formatPesewas(booking.totalAmountPesewas),
+        holdExpiresAt: booking.holdExpiresAt,
+        holdExpiresFormatted: formatAccraDateTime(booking.holdExpiresAt),
+        routeName: route.name,
+        departureDate: trip.departureDate,
+        departureTime: trip.departureTime,
+      },
+      accessToken,
+      redirectUrl:
+        booking.bookingType === 'reservation'
+          ? `/reservations/${accessToken}`
+          : null,
+    });
+  })
+);
+
+router.get(
+  '/bookings/mine',
+  asyncHandler(async (req, res) => {
+    const otpToken = getCookie(req, OTP_COOKIE_LOOKUP);
+    const verifiedPhone = await getVerifiedPhoneFromToken(otpToken, 'lookup');
+    if (!verifiedPhone) {
+      throw new AppError(
+        401,
+        'PHONE_VERIFICATION_REQUIRED',
+        'Please verify your phone number with an SMS code to view your bookings.'
+      );
+    }
+    const bookings = await getBookingsForVerifiedPhone(verifiedPhone);
+    res.json({ phoneE164: verifiedPhone, bookings });
+  })
+);
+
+router.get(
+  '/bookings/:token/status',
+  asyncHandler(async (req, res) => {
+    const booking = await getBookingByAccessToken(req.params.token);
+    res.json({
+      booking: {
+        bookingRef: booking.bookingRef,
+        status: booking.status,
+        bookingType: booking.bookingType,
+        contactName: booking.contactName,
+        seatCount: booking.seatCount,
+        unitFarePesewas: booking.unitFarePesewas,
+        totalAmountPesewas: booking.totalAmountPesewas,
+        totalFormatted: formatPesewas(booking.totalAmountPesewas),
+        holdExpiresAt: booking.holdExpiresAt,
+        holdExpiresFormatted: formatAccraDateTime(booking.holdExpiresAt),
+        paidAt: booking.paidAt,
+        routeName: booking.routeId ? booking.routeId.name : '',
+        departureDate: booking.tripId ? booking.tripId.departureDate : '',
+        departureTime: booking.tripId ? booking.tripId.departureTime : '',
+        departureAt: booking.tripId ? booking.tripId.departureAt : null,
+        pickup: booking.pickupStopId ? booking.pickupStopId.name : '',
+        dropoff: booking.dropoffStopId ? booking.dropoffStopId.name : '',
+      },
+    });
+  })
+);
+
+module.exports = router;
