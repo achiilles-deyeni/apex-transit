@@ -1,0 +1,33 @@
+<%- include('../partials/head') %>
+<div class="container d-flex align-items-center justify-content-center" style="min-height: 100vh;">
+  <div class="apx-card p-4 p-md-5 w-100" style="max-width: 420px;">
+    <div class="text-center mb-4">
+      <div class="rounded d-inline-block px-3 py-2 mb-2" style="background:#060B5B;">
+        <span class="apx-brand">APEX <span>TRANSIT</span></span>
+      </div>
+      <h1 class="h5 fw-bold mb-0" style="color:#060B5B;">Admin Dashboard Sign In</h1>
+    </div>
+
+    <div id="loginAlert" class="alert d-none" role="alert"></div>
+
+    <form id="adminLoginForm" class="d-grid gap-3">
+      <div>
+        <label for="loginEmail" class="form-label fw-bold small">Email</label>
+        <input id="loginEmail" type="email" class="form-control" autocomplete="username" required>
+      </div>
+      <div>
+        <label for="loginPassword" class="form-label fw-bold small">Password</label>
+        <input id="loginPassword" type="password" class="form-control" autocomplete="current-password" required>
+      </div>
+      <button id="loginBtn" type="submit" class="btn btn-apx-yellow btn-lg">Sign In</button>
+    </form>
+
+    <div class="text-center mt-3">
+      <a href="/" class="small text-muted text-decoration-none">&larr; Passenger Site</a>
+    </div>
+  </div>
+</div>
+<script src="/js/common.js" defer></script>
+<script src="/js/admin-login.js" defer></script>
+</body>
+</html>

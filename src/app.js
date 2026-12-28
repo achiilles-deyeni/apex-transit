@@ -10,11 +10,14 @@ const mongoose = require('mongoose');
 const { env } = require('./config/env');
 const { sanitizeRequest } = require('./middleware/sanitize');
 const { ensureCsrfToken } = require('./middleware/csrf');
+const { attachAdmin } = require('./middleware/auth');
 const { generalApiLimiter } = require('./middleware/rateLimit');
 const { notFoundHandler, errorHandler } = require('./middleware/errors');
 const webhookRoutes = require('./routes/webhook.routes');
 const publicApiRoutes = require('./routes/public.api');
 const publicPageRoutes = require('./routes/public.pages');
+const adminApiRoutes = require('./routes/admin.api');
+const adminPageRoutes = require('./routes/admin.pages');
 
 function createApp({ sessionStore = null } = {}) {
   const app = express();
@@ -82,7 +85,10 @@ function createApp({ sessionStore = null } = {}) {
   );
 
   app.use(ensureCsrfToken);
+  app.use(attachAdmin);
 
+  app.use('/api/admin', generalApiLimiter, adminApiRoutes);
+  app.use('/admin', adminPageRoutes);
   app.use('/api', generalApiLimiter, publicApiRoutes);
   app.use('/', publicPageRoutes);
 

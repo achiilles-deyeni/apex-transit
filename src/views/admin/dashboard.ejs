@@ -1,0 +1,236 @@
+<%- include('../partials/head') %>
+<nav class="navbar navbar-dark apx-navbar py-2">
+  <div class="container-fluid px-3">
+    <a class="apx-brand" href="/admin">APEX <span>ADMIN</span></a>
+    <div class="d-flex align-items-center gap-3">
+      <span class="badge text-bg-warning text-uppercase"><%= admin.role %></span>
+      <span class="text-white small d-none d-sm-inline"><%= admin.name %></span>
+      <button id="logoutBtn" type="button" class="btn btn-sm btn-outline-light">Sign Out</button>
+    </div>
+  </div>
+</nav>
+
+<main class="container-fluid px-3 py-4" id="adminApp" data-role="<%= admin.role %>">
+  <div id="adminAlert" class="alert d-none" role="alert"></div>
+
+  <ul class="nav nav-pills flex-nowrap overflow-auto gap-1 mb-4 pb-1" id="adminTabs" role="tablist">
+    <li class="nav-item"><button class="nav-link active fw-semibold" data-bs-toggle="pill" data-bs-target="#tab-overview" type="button">Overview</button></li>
+    <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="pill" data-bs-target="#tab-checkin" type="button">Check-In</button></li>
+    <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="pill" data-bs-target="#tab-trips" type="button">Trips &amp; Seat Map</button></li>
+    <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="pill" data-bs-target="#tab-bookings" type="button">Bookings</button></li>
+    <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="pill" data-bs-target="#tab-routes" type="button">Routes &amp; Stops</button></li>
+    <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="pill" data-bs-target="#tab-attention" type="button">Payments</button></li>
+    <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="pill" data-bs-target="#tab-sms" type="button">SMS</button></li>
+    <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="pill" data-bs-target="#tab-reports" type="button">Reports &amp; Audit</button></li>
+    <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="pill" data-bs-target="#tab-settings" type="button">Settings</button></li>
+  </ul>
+
+  <div class="tab-content">
+    <!-- OVERVIEW -->
+    <div class="tab-pane fade show active" id="tab-overview">
+      <div class="row g-3" id="summaryCards"></div>
+    </div>
+
+    <!-- CHECK-IN -->
+    <div class="tab-pane fade" id="tab-checkin">
+      <div class="apx-card p-4" style="max-width: 640px;">
+        <h2 class="h5 fw-bold mb-3" style="color:#060B5B;">QR / Ticket Check-In</h2>
+        <div class="row g-3 mb-3">
+          <div class="col-12">
+            <label for="checkinTrip" class="form-label small fw-bold">Trip (Optional Filter)</label>
+            <select id="checkinTrip" class="form-select"></select>
+          </div>
+          <div class="col-12">
+            <label for="checkinQr" class="form-label small fw-bold">QR Token (from scanner)</label>
+            <input id="checkinQr" type="text" class="form-control" placeholder="Paste or scan signed QR token">
+          </div>
+          <div class="col-12">
+            <label for="checkinTicketNo" class="form-label small fw-bold">Or Ticket Number</label>
+            <input id="checkinTicketNo" type="text" class="form-control text-uppercase" placeholder="APX-20261228-001">
+          </div>
+          <div class="col-12 d-grid">
+            <button id="checkinBtn" type="button" class="btn btn-apx-yellow btn-lg">Verify &amp; Check In</button>
+          </div>
+        </div>
+        <div id="checkinResult" class="d-none"></div>
+      </div>
+    </div>
+
+    <!-- TRIPS & SEAT MAP -->
+    <div class="tab-pane fade" id="tab-trips">
+      <div class="row g-4">
+        <div class="col-lg-5">
+          <div class="apx-card p-3 mb-3">
+            <h2 class="h6 fw-bold mb-3" style="color:#060B5B;">Create Trip</h2>
+            <form id="createTripForm" class="row g-2">
+              <div class="col-6"><select id="tripRouteId" class="form-select form-select-sm" required></select></div>
+              <div class="col-6"><select id="tripBusId" class="form-select form-select-sm" required></select></div>
+              <div class="col-4"><input id="tripDate" type="date" class="form-control form-control-sm" required></div>
+              <div class="col-4"><input id="tripTime" type="time" class="form-control form-control-sm" required></div>
+              <div class="col-4"><input id="tripFare" type="number" step="0.01" min="1" placeholder="Fare GHS" class="form-control form-control-sm" required></div>
+              <div class="col-12 d-grid mt-2"><button type="submit" class="btn btn-apx-navy btn-sm">Add Trip</button></div>
+            </form>
+          </div>
+          <div class="apx-card p-3">
+            <h2 class="h6 fw-bold mb-2" style="color:#060B5B;">All Trips</h2>
+            <div id="tripsTable" class="d-grid gap-2"></div>
+          </div>
+        </div>
+        <div class="col-lg-7">
+          <div class="apx-card p-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+              <h2 class="h6 fw-bold mb-0" style="color:#060B5B;" id="liveMapTitle">Select a trip to view live seat map &amp; manifest</h2>
+              <div id="manifestLinks" class="d-flex gap-2 d-none"></div>
+            </div>
+            <div id="adminSeatGrid" class="seat-grid mx-auto mb-3"></div>
+            <div id="adminManifestBox" class="small"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOOKINGS -->
+    <div class="tab-pane fade" id="tab-bookings">
+      <div class="apx-card p-3">
+        <div class="row g-2 mb-3">
+          <div class="col-sm-6"><input id="bookingSearch" type="text" class="form-control form-control-sm" placeholder="Search name, phone, or BKG ref"></div>
+          <div class="col-sm-4">
+            <select id="bookingStatusFilter" class="form-select form-select-sm">
+              <option value="">All Statuses</option>
+              <option value="paid">Paid</option>
+              <option value="reserved">Reserved</option>
+              <option value="pending_payment">Pending Payment</option>
+              <option value="expired">Expired</option>
+              <option value="cancelled">Cancelled</option>
+              <option value="refund_pending">Refund Pending</option>
+            </select>
+          </div>
+          <div class="col-sm-2 d-grid"><button id="bookingSearchBtn" class="btn btn-apx-navy btn-sm" type="button">Search</button></div>
+        </div>
+        <div id="bookingsList" class="d-grid gap-2"></div>
+      </div>
+    </div>
+
+    <!-- ROUTES & STOPS -->
+    <div class="tab-pane fade" id="tab-routes">
+      <div class="row g-3">
+        <div class="col-md-5">
+          <div class="apx-card p-3">
+            <h2 class="h6 fw-bold mb-2" style="color:#060B5B;">Add Stop</h2>
+            <form id="createStopForm" class="d-grid gap-2 mb-3">
+              <input id="stopName" type="text" class="form-control form-control-sm" placeholder="Stop Name" required>
+              <input id="stopLandmark" type="text" class="form-control form-control-sm" placeholder="Landmark">
+              <input id="stopOrder" type="number" min="0" value="0" class="form-control form-control-sm" placeholder="Order">
+              <button type="submit" class="btn btn-apx-navy btn-sm">Add Stop</button>
+            </form>
+            <div id="stopsList" class="small d-grid gap-2"></div>
+          </div>
+        </div>
+        <div class="col-md-7">
+          <div class="apx-card p-3">
+            <h2 class="h6 fw-bold mb-2" style="color:#060B5B;">Routes &amp; Buses</h2>
+            <div id="routesList" class="small d-grid gap-2 mb-3"></div>
+            <h3 class="h6 fw-bold mb-2" style="color:#060B5B;">Buses</h3>
+            <div id="busesList" class="small d-grid gap-2"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAYMENTS NEEDING ATTENTION -->
+    <div class="tab-pane fade" id="tab-attention">
+      <div class="apx-card p-3">
+        <h2 class="h6 fw-bold mb-3" style="color:#060B5B;">Payments Needing Attention</h2>
+        <div id="attentionList" class="d-grid gap-2 small"></div>
+      </div>
+    </div>
+
+    <!-- SMS -->
+    <div class="tab-pane fade" id="tab-sms">
+      <div class="row g-3">
+        <div class="col-lg-4">
+          <div class="apx-card p-3">
+            <h2 class="h6 fw-bold mb-2" style="color:#060B5B;">Bulk SMS to Trip</h2>
+            <form id="bulkSmsForm" class="d-grid gap-2">
+              <select id="bulkTripId" class="form-select form-select-sm" required></select>
+              <select id="bulkAudience" class="form-select form-select-sm">
+                <option value="paid">Paid Passengers</option>
+                <option value="reserved">Active Reservations</option>
+                <option value="all_active">All Active (Paid + Reserved)</option>
+              </select>
+              <textarea id="bulkMessage" rows="3" class="form-control form-control-sm" placeholder="Announcement message..." required></textarea>
+              <button type="submit" class="btn btn-apx-yellow btn-sm">Send Bulk SMS</button>
+            </form>
+          </div>
+        </div>
+        <div class="col-lg-8">
+          <div class="apx-card p-3">
+            <h2 class="h6 fw-bold mb-2" style="color:#060B5B;">SMS Log</h2>
+            <div id="smsLogsList" class="small d-grid gap-2"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- REPORTS & AUDIT -->
+    <div class="tab-pane fade" id="tab-reports">
+      <div class="row g-3">
+        <div class="col-lg-7">
+          <div class="apx-card p-3">
+            <h2 class="h6 fw-bold mb-2" style="color:#060B5B;">Revenue &amp; Occupancy</h2>
+            <div id="reportSummary" class="small"></div>
+          </div>
+        </div>
+        <div class="col-lg-5">
+          <div class="apx-card p-3">
+            <h2 class="h6 fw-bold mb-2" style="color:#060B5B;">Audit Log</h2>
+            <div id="auditLogsList" class="small d-grid gap-2"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div class="tab-pane fade" id="tab-settings">
+      <div class="row g-3">
+        <div class="col-lg-7">
+          <div class="apx-card p-3">
+            <h2 class="h6 fw-bold mb-3" style="color:#060B5B;">System Settings &amp; Support Contacts</h2>
+            <form id="settingsForm" class="row g-2 small">
+              <div class="col-6 col-md-4"><label class="form-label fw-bold">Checkout Hold (min)</label><input id="setHoldMin" type="number" class="form-control form-control-sm"></div>
+              <div class="col-6 col-md-4"><label class="form-label fw-bold">Reservation (hrs)</label><input id="setResHrs" type="number" class="form-control form-control-sm"></div>
+              <div class="col-6 col-md-4"><label class="form-label fw-bold">Max Seats / Booking</label><input id="setMaxSeats" type="number" class="form-control form-control-sm"></div>
+              <div class="col-6 col-md-4"><label class="form-label fw-bold">Seat Cutoff (min)</label><input id="setSeatCutoff" type="number" class="form-control form-control-sm"></div>
+              <div class="col-6 col-md-4"><label class="form-label fw-bold">Booking Close (min)</label><input id="setBookClose" type="number" class="form-control form-control-sm"></div>
+              <div class="col-6 col-md-4"><label class="form-label fw-bold">SMS Sender ID</label><input id="setSenderId" type="text" maxlength="11" class="form-control form-control-sm"></div>
+              <div class="col-12"><label class="form-label fw-bold">Perks Text</label><input id="setPerks" type="text" class="form-control form-control-sm"></div>
+              <div class="col-12"><label class="form-label fw-bold">Support Contacts (JSON: [{name,phone,order}])</label><textarea id="setContacts" rows="4" class="form-control form-control-sm font-monospace"></textarea></div>
+              <div class="col-12 d-grid mt-2"><button type="submit" class="btn btn-apx-yellow btn-sm">Save Settings</button></div>
+            </form>
+          </div>
+        </div>
+        <% if (admin.role === 'owner') { %>
+        <div class="col-lg-5">
+          <div class="apx-card p-3">
+            <h2 class="h6 fw-bold mb-2" style="color:#060B5B;">Staff Accounts (Owner Only)</h2>
+            <form id="createStaffForm" class="d-grid gap-2 mb-3">
+              <input id="staffName" type="text" class="form-control form-control-sm" placeholder="Full Name" required>
+              <input id="staffEmail" type="email" class="form-control form-control-sm" placeholder="Email" required>
+              <input id="staffPass" type="password" class="form-control form-control-sm" placeholder="Password (min 8)" required>
+              <select id="staffRole" class="form-select form-select-sm"><option value="staff">Staff</option><option value="owner">Owner</option></select>
+              <button type="submit" class="btn btn-apx-navy btn-sm">Add User</button>
+            </form>
+            <div id="usersList" class="small d-grid gap-1"></div>
+          </div>
+        </div>
+        <% } %>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="/vendor/bootstrap/bootstrap.bundle.min.js" defer></script>
+<script src="/js/common.js" defer></script>
+<script src="/js/admin.js" defer></script>
+</body>
+</html>
