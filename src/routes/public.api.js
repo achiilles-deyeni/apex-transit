@@ -18,6 +18,13 @@ const {
   verifyPaystackPayment,
 } = require('../services/payment.service');
 const {
+  getSeatMapForToken,
+  assignSeatsByToken,
+} = require('../services/seat.service');
+const {
+  getTicketDataByViewToken,
+} = require('../services/ticket.service');
+const {
   requestOtp,
   verifyOtp,
   VERIFIED_SESSION_MINUTES,
@@ -315,6 +322,67 @@ router.get(
     res.json({
       ok: true,
       ...result,
+    });
+  })
+);
+
+const assignSeatsSchema = z.object({
+  selections: z
+    .array(
+      z.object({
+        ticketId: objectIdString,
+        seatLabel: z.string().trim().min(1).max(10),
+        passengerName: z.string().trim().min(2).max(100).optional().or(z.literal('')),
+      })
+    )
+    .min(1)
+    .max(20),
+});
+
+router.get(
+  '/seats/:token/map',
+  asyncHandler(async (req, res) => {
+    const data = await getSeatMapForToken(req.params.token);
+    res.json(data);
+  })
+);
+
+router.post(
+  '/seats/:token/select',
+  verifyCsrf,
+  validate(assignSeatsSchema),
+  asyncHandler(async (req, res) => {
+    const result = await assignSeatsByToken({
+      rawToken: req.params.token,
+      selections: req.body.selections,
+    });
+    res.json({ ok: true, ...result });
+  })
+);
+
+router.get(
+  '/tickets/:token',
+  asyncHandler(async (req, res) => {
+    const data = await getTicketDataByViewToken(req.params.token);
+    res.json({
+      ticket: {
+        ticketNumber: data.ticketNumber,
+        bookingRef: data.bookingRef,
+        passengerName: data.passengerName,
+        routeName: data.routeName,
+        origin: data.origin,
+        destination: data.destination,
+        departureDateFormatted: data.departureDateFormatted,
+        departureTimeFormatted: data.departureTimeFormatted,
+        seatLabel: data.seatLabel,
+        pickupName: data.pickupName,
+        dropoffName: data.dropoffName,
+        amountPesewas: data.amountPesewas,
+        amountFormatted: data.amountFormatted,
+        paymentStatus: data.paymentStatus,
+        ticketStatus: data.ticketStatus,
+        qrDataUrl: data.qrDataUrl,
+      },
     });
   })
 );

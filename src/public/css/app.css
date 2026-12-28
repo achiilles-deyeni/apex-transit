@@ -1,0 +1,330 @@
+:root {
+  --apx-navy: #060B5B;
+  --apx-navy-dark: #04083F;
+  --apx-navy-mid: #0C157A;
+  --apx-yellow: #FFD400;
+  --apx-yellow-bright: #FFE600;
+  --apx-white: #FFFFFF;
+  --apx-bg: #F4F6FB;
+  --apx-text: #101828;
+  --apx-muted: #5F6B7A;
+  --apx-border: #DCE2EE;
+  --apx-green: #146C43;
+}
+
+body {
+  background-color: var(--apx-bg);
+  color: var(--apx-text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  flex: 1 0 auto;
+}
+
+/* Navbar */
+.apx-navbar {
+  background-color: var(--apx-navy);
+  border-bottom: 3px solid var(--apx-yellow);
+}
+
+.apx-brand {
+  color: var(--apx-white);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.apx-brand span {
+  color: var(--apx-yellow);
+}
+
+.apx-brand:hover {
+  color: var(--apx-white);
+}
+
+/* Hero */
+.apx-hero {
+  background: linear-gradient(160deg, var(--apx-navy) 0%, var(--apx-navy-dark) 100%);
+  color: var(--apx-white);
+  padding: 2rem 0 2.5rem;
+}
+
+.apx-hero-title {
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  font-size: clamp(1.75rem, 5vw, 2.5rem);
+  line-height: 1.1;
+}
+
+.apx-perk-badge {
+  display: inline-block;
+  background-color: var(--apx-yellow);
+  color: var(--apx-navy-dark);
+  font-weight: 800;
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+}
+
+/* Buttons */
+.btn-apx-yellow {
+  background-color: var(--apx-yellow);
+  color: var(--apx-navy-dark);
+  font-weight: 800;
+  border: none;
+}
+
+.btn-apx-yellow:hover,
+.btn-apx-yellow:focus {
+  background-color: var(--apx-yellow-bright);
+  color: var(--apx-navy-dark);
+}
+
+.btn-apx-navy {
+  background-color: var(--apx-navy);
+  color: var(--apx-white);
+  font-weight: 700;
+  border: none;
+}
+
+.btn-apx-navy:hover,
+.btn-apx-navy:focus {
+  background-color: var(--apx-navy-mid);
+  color: var(--apx-white);
+}
+
+/* Cards */
+.apx-card {
+  background: var(--apx-white);
+  border: 1px solid var(--apx-border);
+  border-radius: 14px;
+  box-shadow: 0 4px 18px rgba(6, 11, 91, 0.06);
+}
+
+.apx-trip-card {
+  border-left: 5px solid var(--apx-navy);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.apx-trip-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(6, 11, 91, 0.1);
+}
+
+.apx-price {
+  color: var(--apx-navy);
+  font-weight: 900;
+  font-size: 1.35rem;
+}
+
+/* Seat Grid */
+.bus-shell {
+  background: var(--apx-white);
+  border: 2px solid var(--apx-navy);
+  border-radius: 22px 22px 14px 14px;
+  padding: 1rem;
+  max-width: 360px;
+  margin: 0 auto;
+}
+
+.seat-grid {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: center;
+  align-items: center;
+}
+
+.seat-btn {
+  width: 48px;
+  height: 46px;
+  border-radius: 10px 10px 6px 6px;
+  border: 2px solid var(--apx-navy);
+  background: var(--apx-white);
+  color: var(--apx-navy);
+  font-weight: 800;
+  font-size: 0.85rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.1s ease, transform 0.1s ease;
+}
+
+.seat-btn:hover:not(:disabled) {
+  background: #FFF6CC;
+  transform: scale(1.04);
+}
+
+.seat-btn.selected,
+.seat-btn.mine {
+  background: var(--apx-yellow);
+  border-color: var(--apx-navy-dark);
+  color: var(--apx-navy-dark);
+}
+
+.seat-btn.taken {
+  background: #D0D5DD;
+  border-color: #98A2B3;
+  color: #667085;
+  cursor: not-allowed;
+}
+
+.seat-meta {
+  width: 48px;
+  height: 46px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--apx-muted);
+}
+
+.seat-meta.driver {
+  background: #E7EAF6;
+  color: var(--apx-navy);
+  border: 1px dashed var(--apx-navy);
+}
+
+.seat-meta.door {
+  background: #FFF3CD;
+  color: #664D03;
+  border: 1px dashed #CC9A06;
+}
+
+.seat-legend-box {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+
+/* Ticket Card (layout reference restyled strictly in Apex Transit navy/yellow/white) */
+.apx-ticket-card {
+  background: var(--apx-white);
+  border-radius: 16px;
+  padding: 1.25rem;
+  box-shadow: 0 12px 36px rgba(6, 11, 91, 0.14);
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.apx-ticket-header {
+  background: var(--apx-navy);
+  color: var(--apx-white);
+  border-left: 8px solid var(--apx-yellow);
+  border-radius: 10px;
+  padding: 1rem 1.25rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.apx-ticket-brand {
+  font-weight: 900;
+  font-size: 1.35rem;
+  line-height: 1.05;
+  letter-spacing: 0.03em;
+}
+
+.apx-ticket-brand span {
+  color: var(--apx-yellow);
+  display: block;
+}
+
+.apx-ticket-status-bar {
+  background: var(--apx-yellow);
+  color: var(--apx-navy-dark);
+  border-radius: 8px;
+  padding: 0.55rem 1rem;
+  margin-top: 0.9rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 800;
+  font-size: 0.85rem;
+}
+
+.apx-ticket-status-ok {
+  color: var(--apx-green);
+}
+
+.apx-ticket-field {
+  padding: 0.7rem 0;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.apx-ticket-field:last-child {
+  border-bottom: none;
+}
+
+.apx-ticket-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--apx-muted);
+  text-transform: uppercase;
+}
+
+.apx-ticket-value {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--apx-navy-dark);
+}
+
+.apx-ticket-qr-box {
+  border: 3px solid var(--apx-yellow);
+  border-radius: 12px;
+  padding: 0.75rem;
+  text-align: center;
+  background: var(--apx-white);
+}
+
+.apx-ticket-qr-box img {
+  width: 100%;
+  max-width: 185px;
+  height: auto;
+}
+
+.apx-ticket-footer {
+  background: var(--apx-navy);
+  color: var(--apx-yellow);
+  border-radius: 8px;
+  padding: 0.65rem 1rem;
+  margin-top: 1rem;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+/* Footer */
+.apx-footer {
+  background: var(--apx-navy-dark);
+  color: rgba(255, 255, 255, 0.88);
+  padding: 1.75rem 0;
+  margin-top: 3rem;
+}
+
+.apx-footer a {
+  color: var(--apx-yellow);
+  text-decoration: none;
+}
+
+.apx-footer a:hover {
+  text-decoration: underline;
+}

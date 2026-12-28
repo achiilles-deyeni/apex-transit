@@ -1,0 +1,17 @@
+<%- include('../partials/head') %>
+<%- include('../partials/navbar') %>
+
+<main class="container py-5" style="max-width: 540px;">
+  <div class="apx-card p-4 text-center" id="callbackApp"
+       data-reference="<%= reference %>"
+       data-booking-token="<%= bookingToken %>">
+    <div id="cbSpinner" class="spinner-border mb-3" style="color:#060B5B;" role="status"></div>
+    <h1 class="h4 fw-bold mb-2" style="color:#060B5B;" id="cbTitle">Confirming Your Payment</h1>
+    <p class="text-muted small mb-0" id="cbMessage">Please wait while we verify your payment directly with Paystack...</p>
+    <div id="cbActions" class="mt-4 d-none"></div>
+  </div>
+</main>
+
+<script src="/js/common.js" defer></script>
+<script src="/js/payment-callback.js" defer></script>
+<%- include('../partials/footer') %>

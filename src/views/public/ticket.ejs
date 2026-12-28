@@ -1,0 +1,59 @@
+<%- include('../partials/head') %>
+<%- include('../partials/navbar') %>
+
+<main class="container py-4">
+  <div class="apx-ticket-card">
+    <div class="apx-ticket-header">
+      <div class="apx-ticket-brand">APEX<span>TRANSIT</span></div>
+      <div class="fw-bold small text-uppercase" style="letter-spacing:0.08em;">Booking Ticket</div>
+    </div>
+
+    <div class="apx-ticket-status-bar">
+      <span>TICKET NO. <%= ticket.ticketNumber %></span>
+      <span class="apx-ticket-status-ok"><%= ticket.paymentStatus %></span>
+    </div>
+
+    <div class="row g-3 align-items-center mt-2">
+      <div class="col-md-8">
+        <div class="apx-ticket-field">
+          <div class="apx-ticket-label">Passenger Name</div>
+          <div class="apx-ticket-value"><%= ticket.passengerName.toUpperCase() %></div>
+        </div>
+        <div class="apx-ticket-field">
+          <div class="apx-ticket-label">Route</div>
+          <div class="apx-ticket-value"><%= ticket.origin %> &rarr; <%= ticket.destination %></div>
+        </div>
+        <div class="apx-ticket-field">
+          <div class="apx-ticket-label">Departure</div>
+          <div class="apx-ticket-value"><%= ticket.departureDateFormatted %> &bull; <%= ticket.departureTimeFormatted %> GMT</div>
+        </div>
+        <div class="apx-ticket-field">
+          <div class="apx-ticket-label">Seat &amp; Stops</div>
+          <div class="apx-ticket-value">SEAT <%= ticket.seatLabel %> &bull; <%= ticket.pickupName %> &rarr; <%= ticket.dropoffName %></div>
+        </div>
+        <div class="apx-ticket-field">
+          <div class="apx-ticket-label">Amount Paid</div>
+          <div class="apx-ticket-value"><%= ticket.amountFormatted %></div>
+        </div>
+      </div>
+
+      <div class="col-md-4">
+        <div class="apx-ticket-qr-box">
+          <img src="<%= ticket.qrDataUrl %>" alt="QR Code for ticket <%= ticket.ticketNumber %>">
+          <div class="small fw-bold mt-2" style="color:#060B5B; font-size:0.7rem; letter-spacing:0.05em;">SCAN TO VERIFY TICKET</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="apx-ticket-footer">
+      FREE LUGGAGE &amp; SNACKS INCLUDED &bull; THANK YOU FOR CHOOSING APEX TRANSIT
+    </div>
+  </div>
+
+  <div class="d-flex justify-content-center gap-2 mt-4 flex-wrap">
+    <a href="/tickets/<%= encodeURIComponent(token) %>/pdf" class="btn btn-apx-yellow btn-lg px-4">Download PDF Ticket</a>
+    <a href="/" class="btn btn-outline-secondary btn-lg px-4">Book Another Trip</a>
+  </div>
+</main>
+
+<%- include('../partials/footer') %>

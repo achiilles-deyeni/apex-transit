@@ -1,0 +1,28 @@
+<footer class="apx-footer">
+  <div class="container">
+    <div class="row g-3 align-items-center">
+      <div class="col-md-5">
+        <div class="apx-brand mb-1">APEX <span>TRANSIT</span></div>
+        <div class="small"><%= typeof freePerksText !== 'undefined' ? freePerksText : 'Free luggage and snacks included.' %></div>
+      </div>
+      <div class="col-md-7">
+        <% if (typeof supportContacts !== 'undefined' && supportContacts.length) { %>
+          <div class="small fw-bold text-uppercase mb-1" style="color: #FFD400; letter-spacing: 0.05em;">Enquiries &amp; Departure Logistics</div>
+          <div class="d-flex flex-wrap gap-3 small">
+            <% supportContacts.forEach(function(c) { %>
+              <span><strong><%= c.name %>:</strong> <a href="tel:<%= c.phone %>"><%= c.phone %></a></span>
+            <% }); %>
+          </div>
+        <% } %>
+      </div>
+    </div>
+    <hr class="border-light opacity-25 my-3">
+    <div class="d-flex justify-content-between flex-wrap gap-2 small opacity-75">
+      <span>&copy; <%= new Date().getFullYear() %> Apex Transit. All times GMT (Africa/Accra).</span>
+      <span><a href="/bookings/lookup">Retrieve Booking</a></span>
+    </div>
+  </div>
+</footer>
+<script src="/vendor/bootstrap/bootstrap.bundle.min.js" defer></script>
+</body>
+</html>

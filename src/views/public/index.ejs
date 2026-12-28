@@ -1,0 +1,68 @@
+<%- include('../partials/head') %>
+<%- include('../partials/navbar') %>
+
+<section class="apx-hero">
+  <div class="container">
+    <span class="apx-perk-badge mb-3">Free Luggage &amp; Snacks Included</span>
+    <h1 class="apx-hero-title mb-2">TEMA &harr; UMaT <span style="color:#FFD400;">EXPRESS BUS</span></h1>
+    <p class="mb-4 opacity-90" style="max-width: 560px;">
+      Safe, reliable student transport between Tema and UMaT, Tarkwa. Book or reserve your place online and choose your exact seat right after payment.
+    </p>
+
+    <div class="apx-card p-3 p-md-4 text-dark">
+      <form id="tripSearchForm" class="row g-3 align-items-end">
+        <div class="col-md-5">
+          <label for="routeSelect" class="form-label fw-bold small text-uppercase">Route</label>
+          <select id="routeSelect" class="form-select form-select-lg" aria-label="Select route">
+            <option value="">All Routes</option>
+            <% routes.forEach(function(r) { %>
+              <option value="<%= r._id %>"><%= r.name %></option>
+            <% }); %>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label for="dateInput" class="form-label fw-bold small text-uppercase">Departure Date (Optional)</label>
+          <input id="dateInput" type="date" class="form-control form-control-lg" aria-label="Departure date">
+        </div>
+        <div class="col-md-3 d-grid">
+          <button type="submit" class="btn btn-apx-yellow btn-lg">Find Trips</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<main class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="h4 fw-bold mb-0" style="color:#060B5B;">Upcoming Departures</h2>
+    <span id="tripCount" class="small text-muted"></span>
+  </div>
+
+  <div id="searchAlert" class="alert d-none" role="alert"></div>
+  <div id="tripsLoading" class="text-center py-5">
+    <div class="spinner-border" style="color:#060B5B;" role="status"></div>
+    <p class="mt-2 text-muted small">Loading available trips...</p>
+  </div>
+  <div id="tripsEmpty" class="apx-card p-4 text-center d-none">
+    <p class="fw-bold mb-1" style="color:#060B5B;">No upcoming trips match your filter.</p>
+    <p class="text-muted small mb-3">Try clearing the date filter or selecting another route.</p>
+    <button id="clearFiltersBtn" type="button" class="btn btn-apx-navy btn-sm">Show All Trips</button>
+  </div>
+  <div id="tripsList" class="row g-3"></div>
+
+  <section class="mt-5">
+    <div class="apx-card p-4">
+      <h3 class="h5 fw-bold mb-3" style="color:#060B5B;">How Booking Works</h3>
+      <div class="row g-3 small">
+        <div class="col-md-3"><strong class="d-block mb-1" style="color:#060B5B;">1. Pick Trip &amp; Stops</strong>Choose your route, date, pickup point, and drop-off point.</div>
+        <div class="col-md-3"><strong class="d-block mb-1" style="color:#060B5B;">2. Verify Phone</strong>Confirm your Ghana phone number with a quick SMS code. No password needed.</div>
+        <div class="col-md-3"><strong class="d-block mb-1" style="color:#060B5B;">3. Pay or Reserve</strong>Pay now via MoMo/Card with Paystack, or reserve for 24 hours.</div>
+        <div class="col-md-3"><strong class="d-block mb-1" style="color:#060B5B;">4. Pick Your Seat</strong>Immediately after payment is confirmed, choose your seat and get your QR ticket.</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="/js/common.js" defer></script>
+<script src="/js/home.js" defer></script>
+<%- include('../partials/footer') %>

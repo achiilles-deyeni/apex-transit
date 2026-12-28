@@ -14,6 +14,7 @@ const { generalApiLimiter } = require('./middleware/rateLimit');
 const { notFoundHandler, errorHandler } = require('./middleware/errors');
 const webhookRoutes = require('./routes/webhook.routes');
 const publicApiRoutes = require('./routes/public.api');
+const publicPageRoutes = require('./routes/public.pages');
 
 function createApp({ sessionStore = null } = {}) {
   const app = express();
@@ -83,6 +84,7 @@ function createApp({ sessionStore = null } = {}) {
   app.use(ensureCsrfToken);
 
   app.use('/api', generalApiLimiter, publicApiRoutes);
+  app.use('/', publicPageRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

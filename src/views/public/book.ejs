@@ -1,0 +1,122 @@
+<%- include('../partials/head') %>
+<%- include('../partials/navbar') %>
+
+<main class="container py-4" style="max-width: 720px;">
+  <a href="/" class="small text-decoration-none fw-semibold" style="color:#060B5B;">&larr; Back to trips</a>
+
+  <div class="apx-card p-3 p-md-4 mt-2 mb-3">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+      <div>
+        <h1 class="h4 fw-bold mb-1" style="color:#060B5B;"><%= trip.routeName %></h1>
+        <div class="small text-muted fw-semibold"><%= departureDateFormatted %> &bull; <%= departureTimeFormatted %> GMT &bull; <%= trip.busName %></div>
+      </div>
+      <div class="text-end">
+        <div class="apx-price"><%= trip.fareFormatted %> <span class="small fw-normal text-muted">/ seat</span></div>
+        <div class="small fw-bold <%= trip.remainingPlaces > 0 ? 'text-success' : 'text-danger' %>">
+          <%= trip.remainingPlaces %> of <%= trip.capacity %> places left
+        </div>
+      </div>
+    </div>
+    <% if (!trip.bookingOpen) { %>
+      <div class="alert alert-warning mt-3 mb-0">
+        <%= trip.remainingPlaces === 0 ? 'This trip is currently full. Check back if an unpaid reservation expires.' : 'Booking has closed for this trip.' %>
+      </div>
+    <% } %>
+  </div>
+
+  <% if (trip.bookingOpen) { %>
+  <div id="bookAlert" class="alert d-none" role="alert"></div>
+
+  <div class="apx-card p-3 p-md-4" id="bookingApp"
+       data-trip-id="<%= trip._id %>"
+       data-fare-pesewas="<%= trip.farePesewas %>"
+       data-remaining="<%= trip.remainingPlaces %>"
+       data-max-seats="<%= settings.maxSeatsPerBooking || 6 %>"
+       data-hold-minutes="<%= settings.checkoutHoldMinutes || 15 %>"
+       data-res-hours="<%= settings.reservationHours || 24 %>"
+       data-stops="<%= JSON.stringify(trip.stops) %>">
+
+    <h2 class="h5 fw-bold mb-3" style="color:#060B5B;">1. Journey Details</h2>
+    <div class="row g-3 mb-4">
+      <div class="col-md-5">
+        <label for="pickupSelect" class="form-label fw-bold small">Pickup Point</label>
+        <select id="pickupSelect" class="form-select" required></select>
+      </div>
+      <div class="col-md-5">
+        <label for="dropoffSelect" class="form-label fw-bold small">Drop-off Point</label>
+        <select id="dropoffSelect" class="form-select" required></select>
+      </div>
+      <div class="col-md-2">
+        <label for="seatCountSelect" class="form-label fw-bold small">Seats</label>
+        <select id="seatCountSelect" class="form-select">
+          <% const limit = Math.min(settings.maxSeatsPerBooking || 6, trip.remainingPlaces); %>
+          <% for (let i = 1; i <= limit; i++) { %>
+            <option value="<%= i %>"><%= i %></option>
+          <% } %>
+        </select>
+      </div>
+    </div>
+
+    <div class="bg-light rounded p-3 mb-4 d-flex justify-content-between align-items-center">
+      <span class="fw-semibold small">Total fare (<span id="summarySeats">1</span> seat<span id="summaryPlural"></span>)</span>
+      <span class="apx-price" id="summaryTotal"><%= trip.fareFormatted %></span>
+    </div>
+
+    <h2 class="h5 fw-bold mb-3" style="color:#060B5B;">2. Passenger Contact &amp; Verification</h2>
+    <div class="row g-3 mb-3">
+      <div class="col-md-6">
+        <label for="contactName" class="form-label fw-bold small">Full Name</label>
+        <input id="contactName" type="text" class="form-control" placeholder="e.g. Kofi Mensah" autocomplete="name" required>
+      </div>
+      <div class="col-md-6">
+        <label for="emailInput" class="form-label fw-bold small">Email <span class="text-muted fw-normal">(Optional)</span></label>
+        <input id="emailInput" type="email" class="form-control" placeholder="you@example.com" autocomplete="email">
+      </div>
+      <div class="col-md-7">
+        <label for="phoneInput" class="form-label fw-bold small">Ghana Phone Number</label>
+        <input id="phoneInput" type="tel" class="form-control" placeholder="e.g. 0596011955" autocomplete="tel" required>
+      </div>
+      <div class="col-md-5 d-flex align-items-end">
+        <button id="sendOtpBtn" type="button" class="btn btn-apx-navy w-100">Send SMS Code</button>
+      </div>
+    </div>
+
+    <div id="otpSection" class="border rounded p-3 mb-4 bg-light d-none">
+      <label for="otpCodeInput" class="form-label fw-bold small">Enter 6-Digit SMS Code</label>
+      <div class="input-group">
+        <input id="otpCodeInput" type="text" inputmode="numeric" maxlength="6" class="form-control" placeholder="123456">
+        <button id="verifyOtpBtn" type="button" class="btn btn-apx-yellow">Verify Code</button>
+      </div>
+      <div id="devOtpHint" class="small text-muted mt-2 d-none"></div>
+    </div>
+
+    <div id="phoneVerifiedBadge" class="alert alert-success py-2 small fw-bold d-none">
+      Phone number verified! Choose how you want to continue below.
+    </div>
+
+    <h2 class="h5 fw-bold mb-3" style="color:#060B5B;">3. Pay Now or Reserve</h2>
+    <div class="row g-3">
+      <div class="col-sm-6 d-grid">
+        <button id="payNowBtn" type="button" class="btn btn-apx-yellow btn-lg" disabled>
+          Pay Now with Paystack
+        </button>
+        <span class="small text-muted text-center mt-1">Holds your place for <%= settings.checkoutHoldMinutes || 15 %> min during checkout. MoMo &amp; Card accepted.</span>
+      </div>
+      <div class="col-sm-6 d-grid">
+        <button id="reserveBtn" type="button" class="btn btn-outline-primary btn-lg fw-bold" disabled>
+          Reserve for <%= settings.reservationHours || 24 %> Hours
+        </button>
+        <span class="small text-muted text-center mt-1">No payment yet. Automatically released if unpaid before expiry or booking close.</span>
+      </div>
+    </div>
+
+    <p class="small text-muted mt-3 mb-0">
+      <strong>Seat selection:</strong> Exact bus seat selection opens immediately after your payment is confirmed.
+    </p>
+  </div>
+  <% } %>
+</main>
+
+<script src="/js/common.js" defer></script>
+<script src="/js/book.js" defer></script>
+<%- include('../partials/footer') %>

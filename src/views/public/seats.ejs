@@ -1,0 +1,61 @@
+<%- include('../partials/head') %>
+<%- include('../partials/navbar') %>
+
+<main class="container py-4" style="max-width: 820px;">
+  <div id="seatAlert" class="alert d-none" role="alert"></div>
+
+  <div class="apx-card p-3 p-md-4 mb-3">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+      <div>
+        <span class="badge text-bg-success mb-1">Payment Confirmed</span>
+        <h1 class="h4 fw-bold mb-1" style="color:#060B5B;">Select Your Seat<%= seatData.booking.seatCount > 1 ? 's' : '' %></h1>
+        <div class="small text-muted fw-semibold">
+          <%= seatData.trip.routeName %> &bull; <%= seatData.trip.departureDate %> <%= seatData.trip.departureTime %> GMT &bull;
+          <%= seatData.trip.pickup %> &rarr; <%= seatData.trip.dropoff %>
+        </div>
+      </div>
+      <div class="text-end small">
+        <div class="fw-bold" style="color:#060B5B;"><%= seatData.booking.bookingRef %></div>
+        <div class="text-muted"><%= seatData.trip.busName %></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="seatsApp" data-token="<%= token %>" data-initial="<%= JSON.stringify(seatData) %>">
+    <div class="row g-4">
+      <div class="col-md-6">
+        <div class="apx-card p-3">
+          <div class="d-flex justify-content-center gap-3 small mb-3 flex-wrap">
+            <span><span class="seat-legend-box" style="border:2px solid #060B5B;background:#fff;"></span>Available</span>
+            <span><span class="seat-legend-box" style="border:2px solid #04083F;background:#FFD400;"></span>Selected / Yours</span>
+            <span><span class="seat-legend-box" style="border:2px solid #98A2B3;background:#D0D5DD;"></span>Taken</span>
+          </div>
+          <div class="bus-shell">
+            <div class="text-center small fw-bold text-uppercase mb-2" style="color:#060B5B;">Front of Bus</div>
+            <div id="seatGrid" class="seat-grid"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-6">
+        <div class="apx-card p-3 p-md-4 h-100 d-flex flex-column justify-content-between">
+          <div>
+            <h2 class="h6 fw-bold text-uppercase mb-3" style="color:#060B5B;">Passenger Seat Assignments</h2>
+            <div id="ticketAssignments" class="d-grid gap-3"></div>
+          </div>
+
+          <div class="mt-4 pt-3 border-top">
+            <div id="doneTicketsBox" class="d-none"></div>
+            <button id="confirmSeatsBtn" type="button" class="btn btn-apx-yellow btn-lg w-100" disabled>
+              Confirm Seat Selection &amp; Issue Ticket
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="/js/common.js" defer></script>
+<script src="/js/seats.js" defer></script>
+<%- include('../partials/footer') %>

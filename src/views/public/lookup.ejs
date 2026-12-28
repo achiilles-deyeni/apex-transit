@@ -1,0 +1,36 @@
+<%- include('../partials/head') %>
+<%- include('../partials/navbar') %>
+
+<main class="container py-4" style="max-width: 720px;">
+  <h1 class="h3 fw-bold mb-1" style="color:#060B5B;">Find My Booking</h1>
+  <p class="text-muted small mb-4">Enter your phone number and verify the SMS code to view your bookings, reservations, and tickets. No account or password needed.</p>
+
+  <div id="lookupAlert" class="alert d-none" role="alert"></div>
+
+  <div class="apx-card p-3 p-md-4 mb-4">
+    <div class="row g-3">
+      <div class="col-sm-8">
+        <label for="lookupPhone" class="form-label fw-bold small">Ghana Phone Number</label>
+        <input id="lookupPhone" type="tel" class="form-control" placeholder="e.g. 0596011955" autocomplete="tel">
+      </div>
+      <div class="col-sm-4 d-flex align-items-end">
+        <button id="lookupSendBtn" type="button" class="btn btn-apx-navy w-100">Send SMS Code</button>
+      </div>
+    </div>
+
+    <div id="lookupOtpBox" class="mt-3 pt-3 border-top d-none">
+      <label for="lookupCode" class="form-label fw-bold small">6-Digit SMS Code</label>
+      <div class="input-group">
+        <input id="lookupCode" type="text" inputmode="numeric" maxlength="6" class="form-control" placeholder="123456">
+        <button id="lookupVerifyBtn" type="button" class="btn btn-apx-yellow">View Bookings</button>
+      </div>
+      <div id="lookupDevHint" class="small text-muted mt-2 d-none"></div>
+    </div>
+  </div>
+
+  <div id="lookupResults" class="d-grid gap-3"></div>
+</main>
+
+<script src="/js/common.js" defer></script>
+<script src="/js/lookup.js" defer></script>
+<%- include('../partials/footer') %>

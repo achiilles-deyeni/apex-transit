@@ -1,0 +1,64 @@
+<%- include('../partials/head') %>
+<%- include('../partials/navbar') %>
+
+<main class="container py-4" style="max-width: 640px;">
+  <div id="resAlert" class="alert d-none" role="alert"></div>
+
+  <div class="apx-card p-4" id="reservationApp"
+       data-token="<%= token %>"
+       data-status="<%= booking.status %>"
+       data-expires-at="<%= booking.holdExpiresAtIso %>">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+      <div>
+        <div class="small text-muted fw-bold text-uppercase">Booking Reference</div>
+        <h1 class="h4 fw-bold mb-0" style="color:#060B5B;"><%= booking.bookingRef %></h1>
+      </div>
+      <span class="badge fs-6 text-bg-<%= booking.status === 'paid' ? 'success' : (booking.status === 'reserved' || booking.status === 'pending_payment' ? 'warning' : 'danger') %>">
+        <%= booking.status.replace(/_/g, ' ').toUpperCase() %>
+      </span>
+    </div>
+
+    <% if (booking.status === 'reserved' || booking.status === 'pending_payment') { %>
+      <div class="rounded p-3 mb-3 text-center" style="background:#060B5B; color:#fff;">
+        <div class="small text-uppercase fw-bold" style="color:#FFD400;">Time Remaining to Pay</div>
+        <div id="countdownTimer" class="display-6 fw-bold my-1">--:--:--</div>
+        <div class="small opacity-90">Expires exactly at <strong><%= booking.holdExpiresFormatted %></strong></div>
+      </div>
+    <% } %>
+
+    <dl class="row small mb-3">
+      <dt class="col-5 text-muted">Passenger</dt><dd class="col-7 fw-semibold"><%= booking.contactName %></dd>
+      <dt class="col-5 text-muted">Route</dt><dd class="col-7 fw-semibold"><%= booking.routeName %></dd>
+      <dt class="col-5 text-muted">Departure</dt><dd class="col-7 fw-semibold"><%= booking.departureDateFormatted %> &bull; <%= booking.departureTimeFormatted %> GMT</dd>
+      <dt class="col-5 text-muted">Stops</dt><dd class="col-7 fw-semibold"><%= booking.pickup %> &rarr; <%= booking.dropoff %></dd>
+      <dt class="col-5 text-muted">Seats Held</dt><dd class="col-7 fw-semibold"><%= booking.seatCount %> place(s) (seat chosen after payment)</dd>
+      <dt class="col-5 text-muted">Amount Due</dt><dd class="col-7 apx-price"><%= booking.totalFormatted %></dd>
+    </dl>
+
+    <% if (booking.status === 'reserved' || booking.status === 'pending_payment') { %>
+      <div class="d-grid gap-2">
+        <button id="payReservationBtn" type="button" class="btn btn-apx-yellow btn-lg">
+          Pay Now with Paystack (MoMo / Card)
+        </button>
+      </div>
+    <% } else if (booking.status === 'paid') { %>
+      <div class="alert alert-success">Payment confirmed! Proceed to choose your seat(s) and download your ticket.</div>
+      <div class="d-grid">
+        <a href="/seats/<%= encodeURIComponent(token) %>" class="btn btn-apx-yellow btn-lg">Open Seat Map</a>
+      </div>
+    <% } else if (booking.status === 'expired') { %>
+      <div class="alert alert-secondary">This reservation expired and the place(s) were released automatically.</div>
+      <div class="d-grid">
+        <a href="/" class="btn btn-apx-navy btn-lg">Book Another Trip</a>
+      </div>
+    <% } else if (booking.status === 'refund_pending') { %>
+      <div class="alert alert-warning">
+        We received your payment after your hold expired and the bus was already full. Our team has been alerted and will process your refund promptly.
+      </div>
+    <% } %>
+  </div>
+</main>
+
+<script src="/js/common.js" defer></script>
+<script src="/js/reservation.js" defer></script>
+<%- include('../partials/footer') %>
