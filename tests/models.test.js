@@ -102,39 +102,37 @@ describe('Phase 1: Data Models & Indexes (Replica Set)', () => {
     assert.equal(routes.length, 2);
 
     const buses = await Bus.find();
-    assert.equal(buses.length, 2);
+    assert.equal(buses.length, 1, 'seed must maintain a single shared bus');
+    assert.equal(buses[0].busCount, 1);
+    assert.equal(buses[0].seatsPerBus, 45);
+    assert.equal(buses[0].capacity, 45);
+    assert.equal(buses[0].seats.filter((c) => c.type === 'seat').length, 45);
 
     const trips = await Trip.find();
     assert.equal(trips.length, 6);
   });
 
-  it('derives bus capacity strictly from selectable seats and blocks duplicate labels', async () => {
+  it('derives bus capacity from busCount × seatsPerBus and builds a matching seat layout', async () => {
     const bus = await Bus.create({
-      name: 'Mini Bus',
-      layoutRows: 2,
-      layoutCols: 2,
+      name: 'Apex Fleet',
+      busCount: 2,
+      seatsPerBus: 10,
       capacity: 999, // must be overwritten
-      seats: [
-        { row: 0, col: 0, type: 'driver', label: '' },
-        { row: 0, col: 1, type: 'seat', label: '1A' },
-        { row: 1, col: 0, type: 'seat', label: '2A' },
-        { row: 1, col: 1, type: 'aisle', label: '' },
-      ],
     });
-    assert.equal(bus.capacity, 2);
+    assert.equal(bus.capacity, 20);
+    assert.equal(bus.seats.filter((c) => c.type === 'seat').length, 20);
+    assert.equal(bus.remainingSeats, 20);
 
     await assert.rejects(() =>
-      Bus.create({
-        name: 'Bad Bus',
-        layoutRows: 1,
-        layoutCols: 2,
-        capacity: 2,
-        seats: [
-          { row: 0, col: 0, type: 'seat', label: '1A' },
-          { row: 0, col: 1, type: 'seat', label: '1A' },
-        ],
-      })
+      Bus.create({ name: 'Zero Buses', busCount: 0, seatsPerBus: 10 })
     );
+    await assert.rejects(() =>
+      Bus.create({ name: 'Zero Seats', busCount: 1, seatsPerBus: 0 })
+    );
+
+    bus.heldCount = 15;
+    bus.bookedCount = 5;
+    assert.equal(bus.remainingSeats, 0);
   });
 
   it('enforces one active reservation per phone per trip via partial unique index', async () => {

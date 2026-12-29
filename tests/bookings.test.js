@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const request = require('supertest');
 const { startTestDb, clearTestDb, stopTestDb } = require('./setup');
 const { createApp } = require('../src/app');
-const { Trip, Booking, SmsLog } = require('../src/models');
+const { Bus, Trip, Booking, SmsLog } = require('../src/models');
 const { seedDatabase } = require('../scripts/seed');
 const {
   createHoldOrReservation,
@@ -18,6 +18,19 @@ async function getCsrf(agent) {
   const res = await agent.get('/api/csrf-token');
   assert.equal(res.status, 200);
   return res.body.csrfToken;
+}
+
+async function setSharedBusCapacity(capacity, { heldCount = 0, bookedCount = 0 } = {}) {
+  const bus = await Bus.findOne().sort({ createdAt: 1 });
+  bus.busCount = 1;
+  bus.seatsPerBus = capacity;
+  bus.seats = [];
+  bus.layoutRows = undefined;
+  bus.layoutCols = undefined;
+  bus.heldCount = heldCount;
+  bus.bookedCount = bookedCount;
+  await bus.save();
+  return bus;
 }
 
 describe('Phase 2: Trips, Stops, OTP & Capacity Holds', () => {
@@ -39,11 +52,12 @@ describe('Phase 2: Trips, Stops, OTP & Capacity Holds', () => {
   it('prevents overbooking when two (or five) users race for the last place', async () => {
     const { temaToUmat, stopBySlug } = await seedDatabase({ quiet: true });
     const trip = await Trip.findOne({ routeId: temaToUmat._id });
-    // Leave exactly 1 place remaining
+    // Leave exactly 1 place remaining on the single shared bus
     trip.capacity = 5;
     trip.heldCount = 4;
     trip.bookedCount = 0;
     await trip.save();
+    await setSharedBusCapacity(5, { heldCount: 4 });
 
     const phones = [
       '+233240000001',
@@ -79,6 +93,9 @@ describe('Phase 2: Trips, Stops, OTP & Capacity Holds', () => {
 
     const updatedTrip = await Trip.findById(trip._id);
     assert.equal(updatedTrip.heldCount, 5);
+    const updatedBus = await Bus.findById(trip.busId);
+    assert.equal(updatedBus.heldCount, 5);
+    assert.equal(updatedBus.remainingSeats, 0, 'Available seats must reduce after booking');
     assert.equal(await Booking.countDocuments({ tripId: trip._id }), 1);
   });
 
@@ -89,6 +106,7 @@ describe('Phase 2: Trips, Stops, OTP & Capacity Holds', () => {
     trip.heldCount = 0;
     trip.bookedCount = 0;
     await trip.save();
+    await setSharedBusCapacity(3);
 
     const outcomes = await Promise.allSettled([
       createHoldOrReservation({
@@ -308,5 +326,59 @@ describe('Phase 2: Trips, Stops, OTP & Capacity Holds', () => {
     assert.equal(mineRes.status, 200);
     assert.equal(mineRes.body.bookings.length, 1);
     assert.equal(mineRes.body.bookings[0].bookingRef, bookRes.body.booking.bookingRef);
+  });
+
+  it('reduces available seats across all routes after a booking on the single shared bus', async () => {
+    const { temaToUmat, umatToTema, stopBySlug } = await seedDatabase({ quiet: true });
+    await setSharedBusCapacity(10);
+
+    const before = await request(app).get('/api/trips');
+    assert.equal(before.status, 200);
+    assert.ok(before.body.trips.length >= 2);
+    for (const t of before.body.trips) {
+      assert.equal(t.capacity, 10);
+      assert.equal(t.remainingPlaces, 10);
+      assert.equal(t.availableSeats, 10);
+    }
+
+    const outbound = await Trip.findOne({ routeId: temaToUmat._id });
+    const inbound = await Trip.findOne({ routeId: umatToTema._id });
+
+    const { booking } = await createHoldOrReservation({
+      tripId: outbound._id,
+      pickupStopId: stopBySlug['tema']._id,
+      dropoffStopId: stopBySlug['umat']._id,
+      contactName: 'Shared Bus Passenger',
+      phoneE164: '+233249999001',
+      seatCount: 3,
+      bookingType: 'reservation',
+      notify: false,
+    });
+
+    assert.equal((await Bus.findById(outbound.busId)).remainingSeats, 7);
+
+    // Both routes (and every trip) see the reduced shared available seats
+    const after = await request(app).get('/api/trips');
+    for (const t of after.body.trips) {
+      assert.equal(t.remainingPlaces, 7, 'available seats must reduce after booking');
+      assert.equal(t.availableSeats, 7);
+    }
+
+    const detail = await request(app).get(`/api/trips/${inbound._id}`);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.trip.capacity, 10);
+    assert.equal(detail.body.trip.remainingPlaces, 7);
+    assert.equal(detail.body.trip.availableSeats, 7);
+
+    // Expiry releases those seats back to the shared pool
+    await expireOverdueHolds({
+      now: new Date(booking.holdExpiresAt.getTime() + 10_000),
+      notify: false,
+    });
+    assert.equal((await Bus.findById(outbound.busId)).remainingSeats, 10);
+    const restored = await request(app).get('/api/trips');
+    for (const t of restored.body.trips) {
+      assert.equal(t.remainingPlaces, 10);
+    }
   });
 });

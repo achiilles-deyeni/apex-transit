@@ -1,6 +1,7 @@
 'use strict';
 
 const mongoose = require('mongoose');
+const { buildBusLayout } = require('../utils/busLayout');
 
 const seatCellSchema = new mongoose.Schema(
   {
@@ -31,6 +32,13 @@ const seatCellSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const isInt = (v) => Number.isInteger(v);
+
+/**
+ * A single shared bus configuration serving all routes.
+ * Capacity = busCount * seatsPerBus, and its available seats are shared
+ * across every trip/route (heldCount + bookedCount can never exceed capacity).
+ */
 const busSchema = new mongoose.Schema(
   {
     name: {
@@ -38,6 +46,7 @@ const busSchema = new mongoose.Schema(
       required: true,
       trim: true,
       maxlength: 100,
+      default: 'Apex Transit Bus',
     },
     plateNumber: {
       type: String,
@@ -46,11 +55,27 @@ const busSchema = new mongoose.Schema(
       maxlength: 30,
       default: '',
     },
+    busCount: {
+      type: Number,
+      required: true,
+      min: 1,
+      max: 20,
+      default: 1,
+      validate: { validator: isInt, message: 'busCount must be an integer' },
+    },
+    seatsPerBus: {
+      type: Number,
+      required: true,
+      min: 1,
+      max: 60,
+      default: 45,
+      validate: { validator: isInt, message: 'seatsPerBus must be an integer' },
+    },
     layoutRows: {
       type: Number,
       required: true,
       min: 1,
-      max: 25,
+      max: 30,
     },
     layoutCols: {
       type: Number,
@@ -66,6 +91,19 @@ const busSchema = new mongoose.Schema(
       type: Number,
       required: true,
       min: 1,
+      validate: { validator: isInt, message: 'capacity must be an integer' },
+    },
+    heldCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+      validate: { validator: isInt, message: 'heldCount must be an integer' },
+    },
+    bookedCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+      validate: { validator: isInt, message: 'bookedCount must be an integer' },
     },
     isActive: {
       type: Boolean,
@@ -75,7 +113,17 @@ const busSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-busSchema.pre('validate', function validateLayout(next) {
+busSchema.pre('validate', function validateBus(next) {
+  const expectedCapacity = this.busCount * this.seatsPerBus;
+  this.capacity = expectedCapacity;
+
+  if (!this.seats || this.seats.length === 0) {
+    const layout = buildBusLayout(expectedCapacity);
+    this.layoutRows = layout.layoutRows;
+    this.layoutCols = layout.layoutCols;
+    this.seats = layout.seats;
+  }
+
   const seenLabels = new Set();
   const seenCoords = new Set();
   let seatCount = 0;
@@ -106,12 +154,23 @@ busSchema.pre('validate', function validateLayout(next) {
     }
   }
 
-  this.capacity = seatCount;
-  if (seatCount < 1) {
-    return next(new Error('Bus layout must contain at least 1 selectable seat'));
+  if (seatCount !== expectedCapacity) {
+    return next(
+      new Error(`Bus layout must contain exactly ${expectedCapacity} selectable seats (got ${seatCount})`)
+    );
+  }
+  if (this.heldCount + this.bookedCount > expectedCapacity) {
+    return next(new Error('Bus capacity cannot be lower than already held and booked seats'));
   }
   return next();
 });
+
+busSchema.virtual('remainingSeats').get(function getRemainingSeats() {
+  return Math.max(0, this.capacity - this.heldCount - this.bookedCount);
+});
+
+busSchema.set('toJSON', { virtuals: true });
+busSchema.set('toObject', { virtuals: true });
 
 busSchema.index({ isActive: 1, name: 1 });
 

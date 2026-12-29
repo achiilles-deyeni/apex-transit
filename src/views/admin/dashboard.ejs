@@ -63,8 +63,7 @@
           <div class="apx-card p-3 mb-3">
             <h2 class="h6 fw-bold mb-3" style="color:#060B5B;">Create Trip</h2>
             <form id="createTripForm" class="row g-2">
-              <div class="col-6"><select id="tripRouteId" class="form-select form-select-sm" required></select></div>
-              <div class="col-6"><select id="tripBusId" class="form-select form-select-sm" required></select></div>
+              <div class="col-12"><select id="tripRouteId" class="form-select form-select-sm" required></select></div>
               <div class="col-4"><input id="tripDate" type="date" class="form-control form-control-sm" required></div>
               <div class="col-4"><input id="tripTime" type="time" class="form-control form-control-sm" required></div>
               <div class="col-4"><input id="tripFare" type="number" step="0.01" min="1" placeholder="Fare GHS" class="form-control form-control-sm" required></div>
@@ -128,9 +127,16 @@
         </div>
         <div class="col-md-7">
           <div class="apx-card p-3">
-            <h2 class="h6 fw-bold mb-2" style="color:#060B5B;">Routes &amp; Buses</h2>
+            <h2 class="h6 fw-bold mb-2" style="color:#060B5B;">Routes</h2>
             <div id="routesList" class="small d-grid gap-2 mb-3"></div>
-            <h3 class="h6 fw-bold mb-2" style="color:#060B5B;">Buses</h3>
+            <h3 class="h6 fw-bold mb-2" style="color:#060B5B;">Single Bus (All Routes)</h3>
+            <form id="busForm" class="row g-2 small mb-3">
+              <div class="col-12"><label class="form-label fw-bold mb-0">Bus Name</label><input id="busName" type="text" class="form-control form-control-sm" required></div>
+              <div class="col-12"><label class="form-label fw-bold mb-0">Plate Number</label><input id="busPlate" type="text" class="form-control form-control-sm"></div>
+              <div class="col-6"><label class="form-label fw-bold mb-0">Number of Buses</label><input id="busCount" type="number" min="1" max="20" class="form-control form-control-sm" required></div>
+              <div class="col-6"><label class="form-label fw-bold mb-0">Seats per Bus</label><input id="seatsPerBus" type="number" min="1" max="60" class="form-control form-control-sm" required></div>
+              <div class="col-12 d-grid"><button type="submit" class="btn btn-apx-navy btn-sm">Save Bus Configuration</button></div>
+            </form>
             <div id="busesList" class="small d-grid gap-2"></div>
           </div>
         </div>

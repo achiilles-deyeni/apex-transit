@@ -18,6 +18,11 @@ const {
   formatPesewas,
 } = require('../utils/time');
 const { expireOverdueHolds } = require('./booking.service');
+const {
+  getSharedBus,
+  claimCapacity,
+  convertHoldToBooked,
+} = require('./capacity.service');
 const { sendSms } = require('./sms/sms.service');
 
 const PAYSTACK_BASE_URL = 'https://api.paystack.co';
@@ -416,52 +421,50 @@ async function processConfirmedPaystackData(txData, { webhookEventKey = null, no
 
       tripDoc = await Trip.findById(bookingDoc.tripId).session(session);
       routeDoc = tripDoc ? await Route.findById(tripDoc.routeId).session(session) : null;
+      const bus = await getSharedBus({ session });
 
       const qty = bookingDoc.seatCount;
       let securedCapacity = false;
 
       if (bookingDoc.status === 'pending_payment' || bookingDoc.status === 'reserved') {
-        // On-time payment: atomically convert heldCount -> bookedCount
-        const updatedTrip = await Trip.findOneAndUpdate(
-          { _id: bookingDoc.tripId, heldCount: { $gte: qty } },
-          { $inc: { heldCount: -qty, bookedCount: qty } },
-          { new: true, session }
-        );
+        // On-time payment: atomically convert heldCount -> bookedCount on the shared bus
+        const convertedBus = await convertHoldToBooked({
+          busId: bus._id,
+          tripId: bookingDoc.tripId,
+          qty,
+          session,
+        });
 
-        if (updatedTrip) {
+        if (convertedBus) {
           securedCapacity = true;
-          tripDoc = updatedTrip;
         } else {
           // Edge case: hold counter drifted; try claiming capacity directly
-          const fallbackTrip = await Trip.findOneAndUpdate(
-            {
-              _id: bookingDoc.tripId,
-              status: 'scheduled',
-              $expr: { $lte: [{ $add: ['$heldCount', '$bookedCount', qty] }, '$capacity'] },
-            },
-            { $inc: { bookedCount: qty } },
-            { new: true, session }
-          );
-          if (fallbackTrip) {
+          const fallbackBus = await claimCapacity({
+            busId: bus._id,
+            tripId: bookingDoc.tripId,
+            qty,
+            field: 'bookedCount',
+            session,
+          });
+          if (fallbackBus) {
             securedCapacity = true;
-            tripDoc = fallbackTrip;
           }
         }
       } else if (bookingDoc.status === 'expired') {
-        // Late payment: honour ONLY if trip is still scheduled and has enough free places
-        const lateTrip = await Trip.findOneAndUpdate(
-          {
-            _id: bookingDoc.tripId,
-            status: 'scheduled',
-            $expr: { $lte: [{ $add: ['$heldCount', '$bookedCount', qty] }, '$capacity'] },
-          },
-          { $inc: { bookedCount: qty } },
-          { new: true, session }
-        );
-        if (lateTrip) {
+        // Late payment: honour ONLY if the shared bus still has enough free seats
+        const lateBus = await claimCapacity({
+          busId: bus._id,
+          tripId: bookingDoc.tripId,
+          qty,
+          field: 'bookedCount',
+          session,
+        });
+        if (lateBus) {
           securedCapacity = true;
-          tripDoc = lateTrip;
         }
+      }
+      if (securedCapacity) {
+        tripDoc = await Trip.findById(bookingDoc.tripId).session(session);
       }
 
       if (!securedCapacity) {

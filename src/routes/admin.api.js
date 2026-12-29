@@ -40,6 +40,7 @@ const {
 const { attemptDelivery } = require('../services/sms/sms.service');
 const { parseAccraDateTime, ghsToPesewas, formatPesewas } = require('../utils/time');
 const { reconcileTripCounters } = require('../services/booking.service');
+const { getSharedBus } = require('../services/capacity.service');
 
 const router = express.Router();
 const oid = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid ID');
@@ -171,52 +172,87 @@ router.put('/routes/:id', verifyCsrf, validate(routeSchema.partial()), asyncHand
   res.json({ route: doc });
 }));
 
-// --- Buses CRUD ---
+// --- Single Shared Bus Configuration ---
+// One bus (fleet) serves every route. Admin configures bus count and seats per bus;
+// capacity = busCount * seatsPerBus and available seats are shared across all trips.
 const busSchema = z.object({
-  name: z.string().trim().min(2).max(100),
+  name: z.string().trim().min(2).max(100).default('Apex Transit Bus'),
   plateNumber: z.string().trim().max(30).optional().default(''),
-  layoutRows: z.coerce.number().int().min(1).max(25),
-  layoutCols: z.coerce.number().int().min(1).max(8),
-  seats: z.array(
-    z.object({
-      label: z.string().trim().max(10).optional().default(''),
-      row: z.coerce.number().int().min(0),
-      col: z.coerce.number().int().min(0),
-      type: z.enum(['seat', 'aisle', 'driver', 'door', 'blocked', 'empty']),
-    })
-  ).min(1),
-  isActive: z.boolean().optional().default(true),
+  busCount: z.coerce.number().int().min(1).max(20).default(1),
+  seatsPerBus: z.coerce.number().int().min(1).max(60).default(45),
 });
 
+function busPayload(doc) {
+  const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
+  return {
+    ...obj,
+    remainingSeats: Math.max(0, (obj.capacity || 0) - (obj.heldCount || 0) - (obj.bookedCount || 0)),
+    availableSeats: Math.max(0, (obj.capacity || 0) - (obj.heldCount || 0) - (obj.bookedCount || 0)),
+  };
+}
+
 router.get('/buses', asyncHandler(async (_req, res) => {
-  const buses = await Bus.find().sort({ name: 1 }).lean();
-  res.json({ buses });
+  const bus = await getSharedBus();
+  res.json({ bus: busPayload(bus), buses: [busPayload(bus)] });
 }));
 
+async function applySharedBus(bus) {
+  // Single bus serves every route: keep all trip capacities and references in sync
+  await Trip.updateMany({}, { $set: { busId: bus._id, capacity: bus.capacity } });
+  await Bus.updateMany({ _id: { $ne: bus._id } }, { $set: { isActive: false } });
+}
+
 router.post('/buses', verifyCsrf, validate(busSchema), asyncHandler(async (req, res) => {
-  const seatCount = req.body.seats.filter((c) => c.type === 'seat').length;
-  const bus = await Bus.create({ ...req.body, capacity: Math.max(1, seatCount) });
-  await recordAudit({ actor: req.admin, action: 'bus.create', entityType: 'Bus', entityId: bus._id, after: { name: bus.name, capacity: bus.capacity }, req });
-  res.status(201).json({ bus });
+  // Upsert the single shared bus instead of creating multiple bus records
+  let bus = await Bus.findOne().sort({ createdAt: 1 });
+  const before = bus
+    ? { name: bus.name, busCount: bus.busCount, seatsPerBus: bus.seatsPerBus, capacity: bus.capacity }
+    : null;
+
+  if (bus) {
+    // Clear custom layout so the pre-validate hook rebuilds it for the new capacity
+    Object.assign(bus, { ...req.body, isActive: true, seats: [], layoutRows: undefined, layoutCols: undefined });
+    try {
+      await bus.save();
+    } catch (err) {
+      throw new AppError(409, 'CAPACITY_IN_USE', err.message || 'Cannot reduce capacity below booked and held seats.');
+    }
+    await applySharedBus(bus);
+    await recordAudit({ actor: req.admin, action: 'bus.update', entityType: 'Bus', entityId: bus._id, before, after: { name: bus.name, busCount: bus.busCount, seatsPerBus: bus.seatsPerBus, capacity: bus.capacity }, req });
+    res.json({ bus: busPayload(bus), created: false });
+    return;
+  }
+
+  bus = await Bus.create(req.body);
+  await applySharedBus(bus);
+  await recordAudit({ actor: req.admin, action: 'bus.create', entityType: 'Bus', entityId: bus._id, after: { name: bus.name, busCount: bus.busCount, seatsPerBus: bus.seatsPerBus, capacity: bus.capacity }, req });
+  res.status(201).json({ bus: busPayload(bus), created: true });
 }));
 
 router.put('/buses/:id', verifyCsrf, validate(busSchema.partial()), asyncHandler(async (req, res) => {
   const bus = await Bus.findById(req.params.id);
   if (!bus) throw new AppError(404, 'BUS_NOT_FOUND', 'Bus not found.');
-  const before = { name: bus.name, capacity: bus.capacity };
-  Object.assign(bus, req.body);
-  if (req.body.seats) {
-    bus.capacity = Math.max(1, req.body.seats.filter((c) => c.type === 'seat').length);
+  const before = { name: bus.name, busCount: bus.busCount, seatsPerBus: bus.seatsPerBus, capacity: bus.capacity };
+  if (req.body.busCount !== undefined || req.body.seatsPerBus !== undefined) {
+    bus.seats = [];
+    bus.layoutRows = undefined;
+    bus.layoutCols = undefined;
   }
-  await bus.save();
-  await recordAudit({ actor: req.admin, action: 'bus.update', entityType: 'Bus', entityId: bus._id, before, after: { name: bus.name, capacity: bus.capacity }, req });
-  res.json({ bus });
+  Object.assign(bus, req.body, { isActive: true });
+  try {
+    await bus.save();
+  } catch (err) {
+    throw new AppError(409, 'CAPACITY_IN_USE', err.message || 'Cannot reduce capacity below booked and held seats.');
+  }
+  await applySharedBus(bus);
+  await recordAudit({ actor: req.admin, action: 'bus.update', entityType: 'Bus', entityId: bus._id, before, after: { name: bus.name, busCount: bus.busCount, seatsPerBus: bus.seatsPerBus, capacity: bus.capacity }, req });
+  res.json({ bus: busPayload(bus) });
 }));
 
 // --- Trips CRUD + Schedule Change / Cancel ---
 const createTripSchema = z.object({
   routeId: oid,
-  busId: oid,
+  busId: oid.optional(),
   departureDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   departureTime: z.string().regex(/^\d{2}:\d{2}$/),
   fareGhs: z.union([z.string(), z.number()]).optional(),
@@ -226,18 +262,24 @@ const createTripSchema = z.object({
 });
 
 router.get('/trips', asyncHandler(async (_req, res) => {
-  const trips = await Trip.find()
-    .populate('routeId', 'name code')
-    .populate('busId', 'name plateNumber capacity')
-    .sort({ departureAt: -1 })
-    .limit(100)
-    .lean();
+  const [trips, bus] = await Promise.all([
+    Trip.find()
+      .populate('routeId', 'name code')
+      .populate('busId', 'name plateNumber capacity')
+      .sort({ departureAt: -1 })
+      .limit(100)
+      .lean(),
+    getSharedBus(),
+  ]);
+  const remaining = Math.max(0, bus.capacity - bus.heldCount - bus.bookedCount);
 
   res.json({
     trips: trips.map((t) => ({
       ...t,
       fareFormatted: formatPesewas(t.farePesewas),
-      remainingPlaces: Math.max(0, t.capacity - t.heldCount - t.bookedCount),
+      capacity: bus.capacity,
+      remainingPlaces: remaining,
+      availableSeats: remaining,
     })),
   });
 }));
@@ -245,7 +287,7 @@ router.get('/trips', asyncHandler(async (_req, res) => {
 router.post('/trips', verifyCsrf, validate(createTripSchema), asyncHandler(async (req, res) => {
   const [route, bus, settings] = await Promise.all([
     Route.findById(req.body.routeId).lean(),
-    Bus.findById(req.body.busId).lean(),
+    req.body.busId ? Bus.findById(req.body.busId).lean() : getSharedBus(),
     Setting.findOne({ key: 'global' }).lean(),
   ]);
   if (!route) throw new AppError(404, 'ROUTE_NOT_FOUND', 'Route not found.');

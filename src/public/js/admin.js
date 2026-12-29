@@ -52,14 +52,20 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Populate dropdowns
     var tripRoute = document.getElementById('tripRouteId');
-    var tripBus = document.getElementById('tripBusId');
     var checkinTrip = document.getElementById('checkinTrip');
     var bulkTrip = document.getElementById('bulkTripId');
 
     tripRoute.textContent = '';
     rRes.routes.forEach(function (r) { tripRoute.appendChild(el('option', { value: r._id }, r.name)); });
-    tripBus.textContent = '';
-    bRes.buses.forEach(function (b) { tripBus.appendChild(el('option', { value: b._id }, b.name + ' (' + b.capacity + ')')); });
+
+    // Single shared bus configuration form
+    var bus = bRes.bus || (bRes.buses[0] || null);
+    if (bus) {
+      document.getElementById('busName').value = bus.name || '';
+      document.getElementById('busPlate').value = bus.plateNumber || '';
+      document.getElementById('busCount').value = bus.busCount || 1;
+      document.getElementById('seatsPerBus').value = bus.seatsPerBus || 45;
+    }
 
     checkinTrip.textContent = '';
     checkinTrip.appendChild(el('option', { value: '' }, 'Any trip'));
@@ -77,7 +83,7 @@ document.addEventListener('DOMContentLoaded', function () {
       var row = el('div', { className: 'border rounded p-2 d-flex justify-content-between align-items-center gap-2 small' });
       var info = el('div');
       info.appendChild(el('strong', { style: 'color:#060B5B;' }, (t.routeId ? t.routeId.name : '') + ' • ' + t.departureDate + ' ' + t.departureTime));
-      info.appendChild(el('div', { className: 'text-muted' }, t.fareFormatted + ' • Paid: ' + t.bookedCount + ' / Held: ' + t.heldCount + ' / Cap: ' + t.capacity + ' • ' + t.status.toUpperCase()));
+      info.appendChild(el('div', { className: 'text-muted' }, t.fareFormatted + ' • Paid: ' + t.bookedCount + ' / Held: ' + t.heldCount + ' / Available: ' + t.remainingPlaces + ' / Cap: ' + t.capacity + ' • ' + t.status.toUpperCase()));
       row.appendChild(info);
       var btn = el('button', { type: 'button', className: 'btn btn-sm btn-apx-yellow' }, 'Map');
       btn.addEventListener('click', function () { loadTripMapAndManifest(t._id); });
@@ -100,9 +106,16 @@ document.addEventListener('DOMContentLoaded', function () {
 
     var bWrap = document.getElementById('busesList');
     bWrap.textContent = '';
-    bRes.buses.forEach(function (b) {
-      bWrap.appendChild(el('div', { className: 'border rounded p-2' }, b.name + ' (' + b.plateNumber + ') — ' + b.capacity + ' seats'));
-    });
+    if (bus) {
+      bWrap.appendChild(el(
+        'div',
+        { className: 'border rounded p-2' },
+        bus.name + ' (' + (bus.plateNumber || 'No plate') + ') — ' +
+        bus.busCount + ' bus' + (bus.busCount === 1 ? '' : 'es') + ' × ' + bus.seatsPerBus +
+        ' seats = ' + bus.capacity + ' total seats • Held: ' + (bus.heldCount || 0) +
+        ' • Booked: ' + (bus.bookedCount || 0) + ' • Available: ' + bus.remainingSeats
+      ));
+    }
   }
 
   async function loadTripMapAndManifest(tripId) {
@@ -329,13 +342,29 @@ document.addEventListener('DOMContentLoaded', function () {
         method: 'POST',
         body: {
           routeId: document.getElementById('tripRouteId').value,
-          busId: document.getElementById('tripBusId').value,
           departureDate: document.getElementById('tripDate').value,
           departureTime: document.getElementById('tripTime').value,
           fareGhs: document.getElementById('tripFare').value,
         },
       });
       notify('Trip created.');
+      loadTripsAndRefs();
+    } catch (err) { notify(err.message, 'danger'); }
+  });
+
+  document.getElementById('busForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    try {
+      var res = await api('/api/admin/buses', {
+        method: 'POST',
+        body: {
+          name: document.getElementById('busName').value,
+          plateNumber: document.getElementById('busPlate').value,
+          busCount: Number(document.getElementById('busCount').value),
+          seatsPerBus: Number(document.getElementById('seatsPerBus').value),
+        },
+      });
+      notify('Bus configuration saved. Total capacity: ' + res.bus.capacity + ' seats (' + res.bus.remainingSeats + ' available).');
       loadTripsAndRefs();
     } catch (err) { notify(err.message, 'danger'); }
   });

@@ -33,7 +33,8 @@ Mobile-first bus booking, seat selection, Paystack payment, SMS notification, an
 
 - **Admin Dashboard (`/admin`):**
   - Role-based access (`owner` & `staff`), bcrypt passwords, Mongo-backed secure sessions, CSRF & rate limiting.
-  - Manage stops, routes, buses, trips, fares, reschedules/cancellations (auto-notifies passengers).
+  - Manage stops, routes, trips, fares, reschedules/cancellations (auto-notifies passengers).
+  - Configure the single shared bus serving all routes: **Number of Buses** and **Seats per Bus** (capacity = buses × seats). Available seats are shared across every route and decrease immediately when a booking is made.
   - Live seat map & pickup-grouped passenger manifests (JSON, CSV, PDF).
   - QR / ticket check-in rejecting invalid, tampered, wrong-trip, outdated, cancelled, or already-used tickets.
   - Payments needing attention, revenue & occupancy reports, SMS log + retries, bulk SMS to a trip.
@@ -52,7 +53,7 @@ npm install
 cp .env.example .env
 # Edit .env with your MongoDB Atlas URI, Paystack test keys, and secrets
 
-# 3. Seed routes, stops, buses, sample trips, settings & Owner account
+# 3. Seed routes, stops, single shared bus, sample trips, settings & Owner account
 npm run seed
 
 # 4. Run development server

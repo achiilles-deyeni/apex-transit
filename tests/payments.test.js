@@ -11,7 +11,7 @@ const request = require('supertest');
 const { startTestDb, clearTestDb, stopTestDb } = require('./setup');
 const { env } = require('../src/config/env');
 const { createApp } = require('../src/app');
-const { Trip, Booking, Payment, Ticket, SmsLog } = require('../src/models');
+const { Bus, Trip, Booking, Payment, Ticket, SmsLog } = require('../src/models');
 const { seedDatabase } = require('../scripts/seed');
 const { createHoldOrReservation, expireOverdueHolds } = require('../src/services/booking.service');
 const {
@@ -296,6 +296,15 @@ describe('Phase 3: Paystack Payments & Webhooks', () => {
     trip.heldCount = 0;
     trip.bookedCount = 0;
     await trip.save();
+    const bus = await Bus.findOne().sort({ createdAt: 1 });
+    bus.busCount = 1;
+    bus.seatsPerBus = 2;
+    bus.seats = [];
+    bus.layoutRows = undefined;
+    bus.layoutCols = undefined;
+    bus.heldCount = 0;
+    bus.bookedCount = 0;
+    await bus.save();
 
     // Case A: Hold expires, place is still free -> late payment MUST be honoured
     const b1 = await createHoldOrReservation({
@@ -349,6 +358,7 @@ describe('Phase 3: Paystack Payments & Webhooks', () => {
 
     // Someone else grabs and fills the last place
     await Trip.updateOne({ _id: trip._id }, { $set: { bookedCount: 2, heldCount: 0 } });
+    await Bus.updateOne({ _id: bus._id }, { $set: { bookedCount: 2, heldCount: 0 } });
 
     nextVerifyResponse = {
       id: 444002,

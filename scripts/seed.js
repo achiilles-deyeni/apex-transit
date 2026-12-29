@@ -16,73 +16,6 @@ const {
 } = require('../src/models');
 const { parseAccraDateTime, toAccraDateString } = require('../src/utils/time');
 
-function buildCoachLayout(rows = 11, seatPrefix = '') {
-  // 2+2 aisle layout with driver on row 0 col 0, door on row 0 col 4, back row 5 across
-  const seats = [];
-  const cols = 5; // A, B, aisle, C, D
-
-  // Row 0: Driver, empty, empty, empty, Door
-  seats.push({ row: 0, col: 0, type: 'driver', label: '' });
-  seats.push({ row: 0, col: 1, type: 'empty', label: '' });
-  seats.push({ row: 0, col: 2, type: 'aisle', label: '' });
-  seats.push({ row: 0, col: 3, type: 'empty', label: '' });
-  seats.push({ row: 0, col: 4, type: 'door', label: '' });
-
-  let num = 1;
-  for (let r = 1; r <= rows; r += 1) {
-    if (r === rows) {
-      // Back bench: 5 seats across
-      for (let c = 0; c < cols; c += 1) {
-        seats.push({ row: r, col: c, type: 'seat', label: `${seatPrefix}${num}` });
-        num += 1;
-      }
-    } else {
-      seats.push({ row: r, col: 0, type: 'seat', label: `${seatPrefix}${num}` });
-      num += 1;
-      seats.push({ row: r, col: 1, type: 'seat', label: `${seatPrefix}${num}` });
-      num += 1;
-      seats.push({ row: r, col: 2, type: 'aisle', label: '' });
-      seats.push({ row: r, col: 3, type: 'seat', label: `${seatPrefix}${num}` });
-      num += 1;
-      seats.push({ row: r, col: 4, type: 'seat', label: `${seatPrefix}${num}` });
-      num += 1;
-    }
-  }
-
-  return { layoutRows: rows + 1, layoutCols: cols, seats };
-}
-
-function buildSprinterLayout() {
-  // 15-seater Sprinter layout (driver + front passenger + 4 rows behind)
-  const seats = [
-    { row: 0, col: 0, type: 'driver', label: '' },
-    { row: 0, col: 1, type: 'empty', label: '' },
-    { row: 0, col: 2, type: 'seat', label: '1' },
-    { row: 0, col: 3, type: 'seat', label: '2' },
-
-    { row: 1, col: 0, type: 'seat', label: '3' },
-    { row: 1, col: 1, type: 'seat', label: '4' },
-    { row: 1, col: 2, type: 'aisle', label: '' },
-    { row: 1, col: 3, type: 'seat', label: '5' },
-
-    { row: 2, col: 0, type: 'seat', label: '6' },
-    { row: 2, col: 1, type: 'seat', label: '7' },
-    { row: 2, col: 2, type: 'aisle', label: '' },
-    { row: 2, col: 3, type: 'seat', label: '8' },
-
-    { row: 3, col: 0, type: 'seat', label: '9' },
-    { row: 3, col: 1, type: 'seat', label: '10' },
-    { row: 3, col: 2, type: 'aisle', label: '' },
-    { row: 3, col: 3, type: 'seat', label: '11' },
-
-    { row: 4, col: 0, type: 'seat', label: '12' },
-    { row: 4, col: 1, type: 'seat', label: '13' },
-    { row: 4, col: 2, type: 'seat', label: '14' },
-    { row: 4, col: 3, type: 'seat', label: '15' },
-  ];
-  return { layoutRows: 5, layoutCols: 4, seats };
-}
-
 async function seedDatabase({ quiet = false } = {}) {
   const log = (...args) => {
     if (!quiet) console.log(...args);
@@ -137,7 +70,6 @@ async function seedDatabase({ quiet = false } = {}) {
   log(`✓ ${stopDefs.length} stops ready`);
 
   // 3. Routes
-  // Tema -> UMaT: passengers board at Tema/China Mall/Accra Mall/Mallam/Kasoa, alight at China Mall/Accra Mall/Mallam/Kasoa/UMaT
   const temaToUmatStops = [
     { stopId: stopBySlug['tema']._id, order: 1, canPickup: true, canDropoff: false, isActive: true },
     { stopId: stopBySlug['china-mall']._id, order: 2, canPickup: true, canDropoff: true, isActive: true },
@@ -187,31 +119,21 @@ async function seedDatabase({ quiet = false } = {}) {
   );
   log('✓ 2 routes ready (Tema <-> UMaT)');
 
-  // 4. Buses (45-seat coach and 15-seat Sprinter)
-  const coachLayout = buildCoachLayout(11);
-  let coach = await Bus.findOne({ name: 'Apex Executive Coach 1' });
-  if (!coach) {
-    coach = await Bus.create({
-      name: 'Apex Executive Coach 1',
+  // 4. Single shared bus serving all routes
+  // Admin can change busCount and seatsPerBus at any time from the admin dashboard.
+  let bus = await Bus.findOne().sort({ createdAt: 1 });
+  if (!bus) {
+    bus = await Bus.create({
+      name: 'Apex Transit Bus',
       plateNumber: 'GT-4821-26',
-      ...coachLayout,
-      capacity: coachLayout.seats.filter((s) => s.type === 'seat').length,
+      busCount: 1,
+      seatsPerBus: 45,
       isActive: true,
     });
   }
-
-  const sprinterLayout = buildSprinterLayout();
-  let sprinter = await Bus.findOne({ name: 'Apex Sprinter 1' });
-  if (!sprinter) {
-    sprinter = await Bus.create({
-      name: 'Apex Sprinter 1',
-      plateNumber: 'GR-2209-26',
-      ...sprinterLayout,
-      capacity: sprinterLayout.seats.filter((s) => s.type === 'seat').length,
-      isActive: true,
-    });
-  }
-  log(`✓ Buses ready (${coach.capacity}-seat coach, ${sprinter.capacity}-seat sprinter)`);
+  // Ensure every trip points to the single bus and sees the shared capacity
+  await Trip.updateMany({}, { $set: { busId: bus._id, capacity: bus.capacity } });
+  log(`✓ Single bus ready (${bus.busCount} × ${bus.seatsPerBus} = ${bus.capacity} seats, ${bus.remainingSeats} available)`);
 
   // 5. Sample upcoming trips (only if none exist yet so admin changes aren't overwritten)
   const existingTrips = await Trip.countDocuments();
@@ -225,14 +147,14 @@ async function seedDatabase({ quiet = false } = {}) {
       const morningDep = parseAccraDateTime(dateStr, '06:00');
       tripsToCreate.push({
         routeId: temaToUmat._id,
-        busId: coach._id,
+        busId: bus._id,
         departureDate: dateStr,
         departureTime: '06:00',
         departureAt: morningDep,
         bookingClosesAt: new Date(morningDep.getTime() - env.DEFAULT_BOOKING_CLOSE_MINUTES * 60000),
         seatSelectionCutoffAt: new Date(morningDep.getTime() - env.DEFAULT_SEAT_CUTOFF_MINUTES * 60000),
-        farePesewas: 19000, // GHS 190.00 (example only — editable by admin)
-        capacity: coach.capacity,
+        farePesewas: 19000,
+        capacity: bus.capacity,
         heldCount: 0,
         bookedCount: 0,
         status: 'scheduled',
@@ -241,14 +163,14 @@ async function seedDatabase({ quiet = false } = {}) {
       const returnDep = parseAccraDateTime(dateStr, '08:00');
       tripsToCreate.push({
         routeId: umatToTema._id,
-        busId: sprinter._id,
+        busId: bus._id,
         departureDate: dateStr,
         departureTime: '08:00',
         departureAt: returnDep,
         bookingClosesAt: new Date(returnDep.getTime() - env.DEFAULT_BOOKING_CLOSE_MINUTES * 60000),
         seatSelectionCutoffAt: new Date(returnDep.getTime() - env.DEFAULT_SEAT_CUTOFF_MINUTES * 60000),
         farePesewas: 19000,
-        capacity: sprinter.capacity,
+        capacity: bus.capacity,
         heldCount: 0,
         bookedCount: 0,
         status: 'scheduled',
@@ -277,7 +199,7 @@ async function seedDatabase({ quiet = false } = {}) {
     log(`• Owner account already exists: ${ownerEmail}`);
   }
 
-  return { stopBySlug, temaToUmat, umatToTema, coach, sprinter };
+  return { stopBySlug, temaToUmat, umatToTema, bus };
 }
 
 if (require.main === module) {
@@ -295,4 +217,4 @@ if (require.main === module) {
   })();
 }
 
-module.exports = { seedDatabase, buildCoachLayout, buildSprinterLayout };
+module.exports = { seedDatabase };

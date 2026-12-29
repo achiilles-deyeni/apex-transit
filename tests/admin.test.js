@@ -215,7 +215,7 @@ describe('Phase 6: Admin Dashboard, RBAC, Check-in, Manifests & Audit', () => {
   });
 
   it('supports stops/trips CRUD, settings updates, and admin HTML pages', async () => {
-    const { temaToUmat, coach } = await seedDatabase({ quiet: true });
+    const { temaToUmat, bus } = await seedDatabase({ quiet: true });
     const owner = await loginAs(app, env.SEED_OWNER_EMAIL, env.SEED_OWNER_PASSWORD);
 
     const stopRes = await owner.agent
@@ -229,7 +229,7 @@ describe('Phase 6: Admin Dashboard, RBAC, Check-in, Manifests & Audit', () => {
       .set('x-csrf-token', owner.csrf)
       .send({
         routeId: String(temaToUmat._id),
-        busId: String(coach._id),
+        busId: String(bus._id),
         departureDate: '2027-01-15',
         departureTime: '07:30',
         fareGhs: '210.50',
@@ -243,5 +243,67 @@ describe('Phase 6: Admin Dashboard, RBAC, Check-in, Manifests & Audit', () => {
 
     const loginPage = await request(app).get('/admin/login');
     assert.equal(loginPage.status, 200);
+  });
+
+  it('lets admin configure number of buses and seats for the single shared bus', async () => {
+    const { temaToUmat, stopBySlug } = await seedDatabase({ quiet: true });
+    const owner = await loginAs(app, env.SEED_OWNER_EMAIL, env.SEED_OWNER_PASSWORD);
+
+    const before = await owner.agent.get('/api/admin/buses');
+    assert.equal(before.status, 200);
+    assert.equal(before.body.buses.length, 1, 'only one shared bus should exist');
+    const busId = before.body.bus._id;
+
+    const saveRes = await owner.agent
+      .post('/api/admin/buses')
+      .set('x-csrf-token', owner.csrf)
+      .send({ name: 'Apex Fleet', plateNumber: 'GT-4821-26', busCount: 2, seatsPerBus: 20 });
+    assert.equal(saveRes.status, 200);
+    assert.equal(saveRes.body.created, false, 'must update the existing single bus instead of adding another');
+    assert.equal(saveRes.body.bus.capacity, 40);
+    assert.equal(saveRes.body.bus.remainingSeats, 40);
+    assert.equal(saveRes.body.bus.seats.filter((c) => c.type === 'seat').length, 40);
+
+    const busesAfter = await owner.agent.get('/api/admin/buses');
+    assert.equal(busesAfter.body.buses.length, 1);
+
+    // New trips on any route automatically use the single shared bus & its capacity
+    const tripRes = await owner.agent
+      .post('/api/admin/trips')
+      .set('x-csrf-token', owner.csrf)
+      .send({
+        routeId: String(temaToUmat._id),
+        departureDate: '2027-02-10',
+        departureTime: '06:00',
+        fareGhs: '190.00',
+      });
+    assert.equal(tripRes.status, 201);
+    assert.equal(String(tripRes.body.trip.busId), busId);
+    assert.equal(tripRes.body.trip.capacity, 40);
+
+    // Capacity cannot be shrunk below seats already held by bookings
+    const trip = await Trip.findById(tripRes.body.trip._id);
+    await createHoldOrReservation({
+      tripId: trip._id,
+      pickupStopId: stopBySlug['tema']._id,
+      dropoffStopId: stopBySlug['umat']._id,
+      contactName: 'Fleet Test',
+      phoneE164: '+233240000099',
+      seatCount: 3,
+      bookingType: 'reservation',
+      notify: false,
+    });
+
+    const shrinkRes = await owner.agent
+      .post('/api/admin/buses')
+      .set('x-csrf-token', owner.csrf)
+      .send({ busCount: 1, seatsPerBus: 1 });
+    assert.equal(shrinkRes.status, 409);
+    assert.equal(shrinkRes.body.error.code, 'CAPACITY_IN_USE');
+
+    const updatedBus = await owner.agent.get('/api/admin/buses');
+    assert.equal(updatedBus.body.bus.capacity, 40);
+    assert.equal(updatedBus.body.bus.heldCount, 3);
+    assert.equal(updatedBus.body.bus.remainingSeats, 37);
   });
 });

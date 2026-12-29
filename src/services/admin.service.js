@@ -30,6 +30,12 @@ const {
   formatPesewasAscii,
 } = require('../utils/time');
 const { validateRouteStops } = require('./booking.service');
+const {
+  getSharedBus,
+  claimCapacity,
+  convertHoldToBooked,
+  releaseCapacity,
+} = require('./capacity.service');
 const { generateTicketNumber } = require('./payment.service');
 const { sendSms } = require('./sms/sms.service');
 const { recordAudit } = require('./audit.service');
@@ -74,30 +80,31 @@ async function ownerMarkBookingPaid({ bookingId, reason, admin, req = null }) {
       const qty = booking.seatCount;
       const beforeStatus = booking.status;
       let secured = false;
+      const bus = await getSharedBus({ session });
 
       if (booking.status === 'pending_payment' || booking.status === 'reserved') {
-        trip = await Trip.findOneAndUpdate(
-          { _id: booking.tripId, heldCount: { $gte: qty } },
-          { $inc: { heldCount: -qty, bookedCount: qty } },
-          { new: true, session }
-        );
-        if (trip) secured = true;
+        const convertedBus = await convertHoldToBooked({
+          busId: bus._id,
+          tripId: booking.tripId,
+          qty,
+          session,
+        });
+        if (convertedBus) secured = true;
       }
 
       if (!secured) {
-        trip = await Trip.findOneAndUpdate(
-          {
-            _id: booking.tripId,
-            status: 'scheduled',
-            $expr: { $lte: [{ $add: ['$heldCount', '$bookedCount', qty] }, '$capacity'] },
-          },
-          { $inc: { bookedCount: qty } },
-          { new: true, session }
-        );
-        if (!trip) {
-          throw new AppError(409, 'TRIP_FULL', 'Not enough free capacity on this trip to mark booking as paid.');
+        const claimedBus = await claimCapacity({
+          busId: bus._id,
+          tripId: booking.tripId,
+          qty,
+          field: 'bookedCount',
+          session,
+        });
+        if (!claimedBus) {
+          throw new AppError(409, 'TRIP_FULL', 'Not enough free capacity on the bus to mark booking as paid.');
         }
       }
+      trip = await Trip.findById(booking.tripId).session(session);
 
       route = await Route.findById(booking.routeId).session(session);
       manualRef = `MANUAL-${generatePaymentRef()}`;
@@ -202,18 +209,23 @@ async function cancelBookingByAdmin({ bookingId, reason, admin, req = null }) {
       beforeStatus = booking.status;
       const qty = booking.seatCount;
 
+      const bus = await getSharedBus({ session });
       if (beforeStatus === 'pending_payment' || beforeStatus === 'reserved') {
-        await Trip.findOneAndUpdate(
-          { _id: booking.tripId, heldCount: { $gte: qty } },
-          { $inc: { heldCount: -qty } },
-          { session }
-        );
+        await releaseCapacity({
+          busId: bus._id,
+          tripId: booking.tripId,
+          qty,
+          field: 'heldCount',
+          session,
+        });
       } else if (beforeStatus === 'paid') {
-        await Trip.findOneAndUpdate(
-          { _id: booking.tripId, bookedCount: { $gte: qty } },
-          { $inc: { bookedCount: -qty } },
-          { session }
-        );
+        await releaseCapacity({
+          busId: bus._id,
+          tripId: booking.tripId,
+          qty,
+          field: 'bookedCount',
+          session,
+        });
         await Ticket.updateMany(
           { bookingId: booking._id, status: 'active' },
           { $set: { status: 'cancelled' } },

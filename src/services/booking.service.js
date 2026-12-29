@@ -18,6 +18,12 @@ const {
 } = require('../utils/crypto');
 const { formatAccraDateTime, formatPesewas } = require('../utils/time');
 const { sendSms } = require('./sms/sms.service');
+const {
+  getSharedBus,
+  claimCapacity,
+  releaseCapacity,
+  syncSharedBusCounters,
+} = require('./capacity.service');
 
 async function getGlobalSettings() {
   const doc = await Setting.findOne({ key: 'global' }).lean();
@@ -111,20 +117,18 @@ async function expireOverdueHolds({ tripId = null, now = new Date(), notify = tr
 
         if (!transitioned) return;
 
-        // Release trip capacity strictly once per transitioned booking
-        const updatedTrip = await Trip.findOneAndUpdate(
-          { _id: transitioned.tripId, heldCount: { $gte: transitioned.seatCount } },
-          { $inc: { heldCount: -transitioned.seatCount } },
-          { new: true, session }
-        );
-
-        if (!updatedTrip) {
-          // Guard against negative heldCount if manual drift occurred
-          await Trip.updateOne(
-            { _id: transitioned.tripId },
-            { $set: { heldCount: 0 } },
-            { session }
-          );
+        // Release capacity strictly once per transitioned booking (shared bus + trip)
+        const tripForBus = await Trip.findById(transitioned.tripId)
+          .select('busId')
+          .session(session);
+        if (tripForBus) {
+          await releaseCapacity({
+            busId: tripForBus.busId,
+            tripId: transitioned.tripId,
+            qty: transitioned.seatCount,
+            field: 'heldCount',
+            session,
+          });
         }
       });
 
@@ -195,6 +199,7 @@ async function reconcileTripCounters(tripId) {
     trip.heldCount = held;
     trip.bookedCount = booked;
     await trip.save();
+    await syncSharedBusCounters();
     return { tripId: String(tripId), changed: true, before, after: { heldCount: held, bookedCount: booked } };
   }
   return { tripId: String(tripId), changed: false, heldCount: held, bookedCount: booked };
@@ -285,29 +290,26 @@ async function createHoldOrReservation({
         }
       }
 
-      // ATOMIC conditional capacity increment (never read-then-write!)
-      const reservedTrip = await Trip.findOneAndUpdate(
-        {
-          _id: tripDoc._id,
-          status: 'scheduled',
-          bookingClosesAt: { $gt: now },
-          $expr: {
-            $lte: [{ $add: ['$heldCount', '$bookedCount', qty] }, '$capacity'],
-          },
-        },
-        { $inc: { heldCount: qty } },
-        { new: true, session }
-      );
+      // ATOMIC conditional capacity claim on the single shared bus (never read-then-write!)
+      const bus = await getSharedBus({ session });
+      const reservedBus = await claimCapacity({
+        busId: bus._id,
+        tripId: tripDoc._id,
+        qty,
+        field: 'heldCount',
+        session,
+      });
 
-      if (!reservedTrip) {
+      if (!reservedBus) {
         throw new AppError(
           409,
           'TRIP_FULL',
           qty === 1
-            ? 'Sorry, the last place on this trip was just taken.'
-            : `Sorry, there are fewer than ${qty} places left on this trip.`
+            ? 'Sorry, the last place on the bus was just taken.'
+            : `Sorry, there are fewer than ${qty} places left on the bus.`
         );
       }
+      const reservedTrip = await Trip.findById(tripDoc._id).session(session);
 
       const [doc] = await Booking.create(
         [
@@ -378,19 +380,22 @@ async function listAvailableTrips({ routeId = null, date = null, now = new Date(
 
   await expireOverdueHolds({ now, notify: true });
 
-  const trips = await Trip.find(query)
-    .populate('routeId', 'name code origin destination stops isActive')
-    .populate('busId', 'name capacity')
-    .sort({ departureAt: 1 })
-    .lean();
-
-  const stopDocs = await Stop.find({ isActive: true }).lean();
+  const [trips, stopDocs, bus] = await Promise.all([
+    Trip.find(query)
+      .populate('routeId', 'name code origin destination stops isActive')
+      .populate('busId', 'name capacity')
+      .sort({ departureAt: 1 })
+      .lean(),
+    Stop.find({ isActive: true }).lean(),
+    getSharedBus(),
+  ]);
   const stopMap = new Map(stopDocs.map((s) => [String(s._id), s]));
+  // Single bus serves every route: all trips share the same available seat pool.
+  const remaining = Math.max(0, bus.capacity - bus.heldCount - bus.bookedCount);
 
   return trips
     .filter((t) => t.routeId && t.routeId.isActive)
     .map((t) => {
-      const remaining = Math.max(0, t.capacity - t.heldCount - t.bookedCount);
       const stops = (t.routeId.stops || [])
         .filter((s) => s.isActive && stopMap.has(String(s.stopId)))
         .sort((a, b) => a.order - b.order)
@@ -413,7 +418,9 @@ async function listAvailableTrips({ routeId = null, date = null, now = new Date(
         routeCode: t.routeId.code,
         origin: t.routeId.origin,
         destination: t.routeId.destination,
-        busName: t.busId ? t.busId.name : 'Apex Bus',
+        busName: bus.name,
+        busCount: bus.busCount,
+        seatsPerBus: bus.seatsPerBus,
         departureDate: t.departureDate,
         departureTime: t.departureTime,
         departureAt: t.departureAt,
@@ -422,10 +429,11 @@ async function listAvailableTrips({ routeId = null, date = null, now = new Date(
         bookingOpen: t.bookingClosesAt > now && remaining > 0,
         farePesewas: t.farePesewas,
         fareFormatted: formatPesewas(t.farePesewas),
-        capacity: t.capacity,
+        capacity: bus.capacity,
         heldCount: t.heldCount,
         bookedCount: t.bookedCount,
         remainingPlaces: remaining,
+        availableSeats: remaining,
         delayNote: t.delayNote || '',
         stops,
       };
@@ -439,10 +447,13 @@ async function getTripDetails(tripId, now = new Date()) {
 
   await expireOverdueHolds({ tripId, now, notify: true });
 
-  const trip = await Trip.findById(tripId)
-    .populate('routeId', 'name code origin destination stops isActive')
-    .populate('busId', 'name capacity')
-    .lean();
+  const [trip, bus] = await Promise.all([
+    Trip.findById(tripId)
+      .populate('routeId', 'name code origin destination stops isActive')
+      .populate('busId', 'name capacity')
+      .lean(),
+    getSharedBus(),
+  ]);
 
   if (!trip || !trip.routeId) {
     throw new AppError(404, 'TRIP_NOT_FOUND', 'Trip not found.');
@@ -467,7 +478,7 @@ async function getTripDetails(tripId, now = new Date()) {
       };
     });
 
-  const remaining = Math.max(0, trip.capacity - trip.heldCount - trip.bookedCount);
+  const remaining = Math.max(0, bus.capacity - bus.heldCount - bus.bookedCount);
   return {
     _id: String(trip._id),
     routeId: String(trip.routeId._id),
@@ -475,7 +486,9 @@ async function getTripDetails(tripId, now = new Date()) {
     routeCode: trip.routeId.code,
     origin: trip.routeId.origin,
     destination: trip.routeId.destination,
-    busName: trip.busId ? trip.busId.name : 'Apex Bus',
+    busName: bus.name,
+    busCount: bus.busCount,
+    seatsPerBus: bus.seatsPerBus,
     departureDate: trip.departureDate,
     departureTime: trip.departureTime,
     departureAt: trip.departureAt,
@@ -485,10 +498,11 @@ async function getTripDetails(tripId, now = new Date()) {
     bookingOpen: trip.status === 'scheduled' && trip.bookingClosesAt > now && remaining > 0,
     farePesewas: trip.farePesewas,
     fareFormatted: formatPesewas(trip.farePesewas),
-    capacity: trip.capacity,
+    capacity: bus.capacity,
     heldCount: trip.heldCount,
     bookedCount: trip.bookedCount,
     remainingPlaces: remaining,
+    availableSeats: remaining,
     delayNote: trip.delayNote || '',
     stops,
   };
