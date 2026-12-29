@@ -14,7 +14,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   var el = window.Apex.el;
 
-  function renderTrips(trips) {
+  function renderTrips(trips, from, destination) {
     tripsList.textContent = '';
     if (!trips || trips.length === 0) {
       tripsEmpty.classList.remove('d-none');
@@ -52,8 +52,12 @@ document.addEventListener('DOMContentLoaded', function () {
       bottom.appendChild(el('span', { className: badgeClass }, seatsText));
 
       if (trip.bookingOpen) {
+        var bookParams = new URLSearchParams();
+        if (from) bookParams.set('from', from);
+        if (destination) bookParams.set('destination', destination);
+        var qs = bookParams.toString();
         bottom.appendChild(el('a', {
-          href: '/book/' + encodeURIComponent(trip._id),
+          href: '/book/' + encodeURIComponent(trip._id) + (qs ? '?' + qs : ''),
           className: 'btn btn-apx-yellow btn-sm px-3',
         }, 'Book / Reserve'));
       } else {
@@ -98,7 +102,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     try {
       var data = await window.Apex.apiFetch('/api/trips?' + params.toString());
-      renderTrips(data.trips);
+      renderTrips(data.trips, from, destination);
     } catch (err) {
       window.Apex.showAlert(alertBox, err.message, 'danger');
     } finally {

@@ -7,7 +7,6 @@ document.addEventListener('DOMContentLoaded', function () {
   var el = window.Apex.el;
   var api = window.Apex.apiFetch;
   var tripsCache = [];
-  var locationsCache = [];
 
   function notify(msg, type) {
     window.Apex.showAlert(alertBox, msg, type || 'success');
@@ -75,111 +74,12 @@ document.addEventListener('DOMContentLoaded', function () {
     box.appendChild(iframe);
   }
 
-  function renderLocationsAndRouteEndpoints(locations, routes) {
-    locationsCache = locations;
-    var locWrap = document.getElementById('locationsList');
-    locWrap.textContent = '';
-    if (locations.length === 0) {
-      locWrap.appendChild(el('div', { className: 'text-muted' }, 'No locations yet. Add at least two (e.g. Tema and UMaT).'));
-    }
-    locations.forEach(function (loc) {
-      var row = el('div', { className: 'border rounded p-2 d-flex justify-content-between align-items-center gap-2' });
-      row.appendChild(el('div', {}, loc.name + (loc.isActive ? '' : ' [DISABLED]')));
-      var actions = el('div', { className: 'd-flex gap-1' });
-      var editBtn = el('button', { type: 'button', className: 'btn btn-sm btn-outline-primary' }, 'Rename');
-      editBtn.addEventListener('click', async function () {
-        var name = window.prompt('New location name:', loc.name);
-        if (!name) return;
-        try {
-          await api('/api/admin/locations/' + loc._id, { method: 'PUT', body: { name: name.trim() } });
-          notify('Location renamed.');
-          loadTripsAndRefs();
-        } catch (err) { notify(err.message, 'danger'); }
-      });
-      actions.appendChild(editBtn);
-
-      var toggleBtn = el('button', { type: 'button', className: 'btn btn-sm btn-outline-secondary' }, loc.isActive ? 'Disable' : 'Enable');
-      toggleBtn.addEventListener('click', async function () {
-        try {
-          await api('/api/admin/locations/' + loc._id, { method: 'PUT', body: { isActive: !loc.isActive } });
-          notify('Location updated.');
-          loadTripsAndRefs();
-        } catch (err) { notify(err.message, 'danger'); }
-      });
-      actions.appendChild(toggleBtn);
-
-      var delBtn = el('button', { type: 'button', className: 'btn btn-sm btn-outline-danger' }, 'Delete');
-      delBtn.addEventListener('click', async function () {
-        if (!window.confirm('Delete location "' + loc.name + '"?')) return;
-        try {
-          await api('/api/admin/locations/' + loc._id, { method: 'DELETE' });
-          notify('Location deleted.');
-          loadTripsAndRefs();
-        } catch (err) { notify(err.message, 'danger'); }
-      });
-      actions.appendChild(delBtn);
-      row.appendChild(actions);
-      locWrap.appendChild(row);
-    });
-
-    var rWrap = document.getElementById('routeLocationsList');
-    rWrap.textContent = '';
-    routes.forEach(function (r) {
-      var row = el('div', { className: 'border rounded p-2' });
-      row.appendChild(el('div', { className: 'fw-bold mb-1' }, r.name + ' (' + r.code + ')'));
-      var grid = el('div', { className: 'row g-2 align-items-end' });
-      var fromCol = el('div', { className: 'col-5' });
-      fromCol.appendChild(el('label', { className: 'form-label small mb-0' }, 'From'));
-      var fromSel = el('select', { className: 'form-select form-select-sm' });
-      var toCol = el('div', { className: 'col-5' });
-      toCol.appendChild(el('label', { className: 'form-label small mb-0' }, 'Destination'));
-      var toSel = el('select', { className: 'form-select form-select-sm' });
-      var saveCol = el('div', { className: 'col-2 d-grid' });
-      var saveBtn = el('button', { type: 'button', className: 'btn btn-sm btn-apx-yellow' }, 'Save');
-
-      function fillSelect(sel, current) {
-        sel.textContent = '';
-        var hasCurrent = locations.some(function (l) { return l.name === current; });
-        if (current && !hasCurrent) sel.appendChild(el('option', { value: current }, current + ' [INACTIVE]'));
-        locations.forEach(function (l) { sel.appendChild(el('option', { value: l.name }, l.name)); });
-        sel.value = current || '';
-      }
-      fillSelect(fromSel, r.origin);
-      fillSelect(toSel, r.destination);
-
-      saveBtn.addEventListener('click', async function () {
-        if (!fromSel.value || !toSel.value || fromSel.value === toSel.value) {
-          notify('Choose a different From and Destination.', 'warning');
-          return;
-        }
-        try {
-          await api('/api/admin/routes/' + r._id, {
-            method: 'PUT',
-            body: { origin: fromSel.value, destination: toSel.value },
-          });
-          notify('Route endpoints saved. Homepage search now uses these locations.');
-          loadTripsAndRefs();
-        } catch (err) { notify(err.message, 'danger'); }
-      });
-
-      fromCol.appendChild(fromSel);
-      toCol.appendChild(toSel);
-      saveCol.appendChild(saveBtn);
-      grid.appendChild(fromCol);
-      grid.appendChild(toCol);
-      grid.appendChild(saveCol);
-      row.appendChild(grid);
-      rWrap.appendChild(row);
-    });
-  }
-
   async function loadTripsAndRefs() {
-    var [tRes, rRes, bRes, sRes, lRes] = await Promise.all([
+    var [tRes, rRes, bRes, sRes] = await Promise.all([
       api('/api/admin/trips'),
       api('/api/admin/routes'),
       api('/api/admin/buses'),
       api('/api/admin/stops'),
-      api('/api/admin/locations'),
     ]);
     tripsCache = tRes.trips;
 
@@ -200,7 +100,6 @@ document.addEventListener('DOMContentLoaded', function () {
       document.getElementById('seatsPerBus').value = bus.seatsPerBus || 45;
     }
     renderAdminGpsMap(bus ? bus.gps : null);
-    renderLocationsAndRouteEndpoints(lRes.locations, rRes.routes);
 
     checkinTrip.textContent = '';
     checkinTrip.appendChild(el('option', { value: '' }, 'Any trip'));
@@ -230,7 +129,55 @@ document.addEventListener('DOMContentLoaded', function () {
     var sWrap = document.getElementById('stopsList');
     sWrap.textContent = '';
     sRes.stops.forEach(function (s) {
-      sWrap.appendChild(el('div', { className: 'border rounded p-2' }, s.defaultOrder + '. ' + s.name + (s.landmark ? ' — ' + s.landmark : '') + (s.isActive ? '' : ' [DISABLED]')));
+      var row = el('div', { className: 'border rounded p-2 d-flex justify-content-between align-items-center gap-2' });
+      row.appendChild(el('div', {}, s.defaultOrder + '. ' + s.name + (s.landmark ? ' — ' + s.landmark : '') + (s.isActive ? '' : ' [DISABLED]')));
+      var actions = el('div', { className: 'd-flex gap-1 flex-wrap' });
+
+      var editBtn = el('button', { type: 'button', className: 'btn btn-sm btn-outline-primary' }, 'Edit');
+      editBtn.addEventListener('click', async function () {
+        var name = window.prompt('Stop name:', s.name);
+        if (name === null) return;
+        var landmark = window.prompt('Landmark (optional):', s.landmark || '');
+        if (landmark === null) return;
+        var order = window.prompt('Dropdown order (number):', String(s.defaultOrder));
+        if (order === null) return;
+        var body = {
+          name: name.trim(),
+          landmark: landmark.trim(),
+          defaultOrder: Number(order),
+        };
+        if (!body.name) { notify('Stop name is required.', 'warning'); return; }
+        try {
+          await api('/api/admin/stops/' + s._id, { method: 'PUT', body: body });
+          notify('Stop updated. Homepage dropdowns refreshed.');
+          loadTripsAndRefs();
+        } catch (err) { notify(err.message, 'danger'); }
+      });
+      actions.appendChild(editBtn);
+
+      var toggleBtn = el('button', { type: 'button', className: 'btn btn-sm btn-outline-secondary' }, s.isActive ? 'Disable' : 'Enable');
+      toggleBtn.addEventListener('click', async function () {
+        try {
+          await api('/api/admin/stops/' + s._id, { method: 'PUT', body: { isActive: !s.isActive } });
+          notify('Stop ' + (s.isActive ? 'disabled' : 'enabled') + '.');
+          loadTripsAndRefs();
+        } catch (err) { notify(err.message, 'danger'); }
+      });
+      actions.appendChild(toggleBtn);
+
+      var delBtn = el('button', { type: 'button', className: 'btn btn-sm btn-outline-danger' }, 'Delete');
+      delBtn.addEventListener('click', async function () {
+        if (!window.confirm('Delete stop "' + s.name + '"?')) return;
+        try {
+          await api('/api/admin/stops/' + s._id, { method: 'DELETE' });
+          notify('Stop deleted.');
+          loadTripsAndRefs();
+        } catch (err) { notify(err.message, 'danger'); }
+      });
+      actions.appendChild(delBtn);
+
+      row.appendChild(actions);
+      sWrap.appendChild(row);
     });
 
     var rWrap = document.getElementById('routesList');
@@ -521,22 +468,6 @@ document.addEventListener('DOMContentLoaded', function () {
         },
       });
       notify('Stop added.');
-      e.target.reset();
-      loadTripsAndRefs();
-    } catch (err) { notify(err.message, 'danger'); }
-  });
-
-  document.getElementById('createLocationForm').addEventListener('submit', async function (e) {
-    e.preventDefault();
-    try {
-      await api('/api/admin/locations', {
-        method: 'POST',
-        body: {
-          name: document.getElementById('locationName').value,
-          order: Number(document.getElementById('locationOrder').value || 0),
-        },
-      });
-      notify('Location added to From / Destination dropdowns.');
       e.target.reset();
       loadTripsAndRefs();
     } catch (err) { notify(err.message, 'danger'); }

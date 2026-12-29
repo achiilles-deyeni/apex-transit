@@ -15,8 +15,8 @@
           <label for="fromSelect" class="form-label fw-bold small text-uppercase">From</label>
           <select id="fromSelect" class="form-select form-select-lg" aria-label="Travel from" required>
             <option value="">Select origin</option>
-            <% locations.forEach(function(loc) { %>
-              <option value="<%= loc.name %>"><%= loc.name %></option>
+            <% stops.forEach(function(stop) { %>
+              <option value="<%= stop.name %>"><%= stop.name %><%= stop.landmark ? ' — ' + stop.landmark : '' %></option>
             <% }); %>
           </select>
         </div>
@@ -24,8 +24,8 @@
           <label for="destinationSelect" class="form-label fw-bold small text-uppercase">Destination</label>
           <select id="destinationSelect" class="form-select form-select-lg" aria-label="Travel destination" required>
             <option value="">Select destination</option>
-            <% locations.forEach(function(loc) { %>
-              <option value="<%= loc.name %>"><%= loc.name %></option>
+            <% stops.forEach(function(stop) { %>
+              <option value="<%= stop.name %>"><%= stop.name %><%= stop.landmark ? ' — ' + stop.landmark : '' %></option>
             <% }); %>
           </select>
         </div>
@@ -39,7 +39,7 @@
       </form>
       <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3 small">
         <a href="/track" class="fw-bold text-decoration-none" style="color:#060B5B;">&#128205; Track Bus Live on Google Maps &rarr;</a>
-        <span class="text-muted">Select both locations to see schedules.</span>
+        <span class="text-muted">Select both stop points to see schedules.</span>
       </div>
     </div>
   </div>
@@ -64,7 +64,7 @@
     </div>
     <div id="tripsEmpty" class="apx-card p-4 text-center d-none">
       <p class="fw-bold mb-1" style="color:#060B5B;">No upcoming trips match your search.</p>
-      <p class="text-muted small mb-3">Try another date or choose different locations.</p>
+      <p class="text-muted small mb-3">Try another date or choose different stop points.</p>
       <button id="clearFiltersBtn" type="button" class="btn btn-apx-navy btn-sm">Clear Search</button>
     </div>
     <div id="tripsList" class="row g-3"></div>

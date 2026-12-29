@@ -6,7 +6,7 @@ const request = require('supertest');
 const { startTestDb, clearTestDb, stopTestDb } = require('./setup');
 const { createApp } = require('../src/app');
 const { env } = require('../src/config/env');
-const { Location, Booking, Trip } = require('../src/models');
+const { Stop, Route, Booking, Trip } = require('../src/models');
 const { seedDatabase } = require('../scripts/seed');
 
 async function loginAs(app, email, password) {
@@ -35,7 +35,7 @@ async function verifyPhone(agent, phone) {
   return csrfRes.body.csrfToken;
 }
 
-describe('Homepage Locations, Emergency Contact & Live GPS Tracking', () => {
+describe('Homepage Stop Dropdowns, Emergency Contact & Live GPS Tracking', () => {
   let app;
 
   before(async () => {
@@ -51,93 +51,116 @@ describe('Homepage Locations, Emergency Contact & Live GPS Tracking', () => {
     await clearTestDb();
   });
 
-  it('serves From/Destination dropdowns from admin-managed locations and filters trips', async () => {
+  it('prefills From/Destination dropdowns with the stop points and lets admin edit them', async () => {
+    const expectedStops = ['UMaT', 'Kasoa', 'Mallam', 'Accra Mall', 'China Mall', 'Tema'];
     await seedDatabase({ quiet: true });
 
-    // Homepage shows From and Destination dropdowns, not a crowded all-routes schedule
+    // Homepage shows From and Destination dropdowns prefilled with the stop points in order
     const home = await request(app).get('/');
     assert.equal(home.status, 200);
     assert.match(home.text, /id="fromSelect"/);
     assert.match(home.text, /id="destinationSelect"/);
     assert.doesNotMatch(home.text, /id="routeSelect"/);
     assert.match(home.text, /id="searchPrompt"/);
+    const optionLabels = [...home.text.matchAll(/<option value="([^"]*)">/g)].map((m) => m[1]);
+    assert.deepEqual(optionLabels, ['', ...expectedStops, '', ...expectedStops]);
 
-    // Seeded locations are the active route endpoints
-    const pubLoc = await request(app).get('/api/locations');
-    assert.equal(pubLoc.status, 200);
-    assert.deepEqual(
-      pubLoc.body.locations.map((l) => l.name).sort(),
-      ['Tema', 'UMaT']
+    const pubStops = await request(app).get('/api/stops');
+    assert.equal(pubStops.status, 200);
+    assert.deepEqual(pubStops.body.stops.map((s) => s.name), expectedStops);
+
+    // Search matches any valid ordered pair of stop points on a route
+    const umatToKasoa = await request(app).get('/api/trips?from=UMaT&destination=Kasoa');
+    assert.equal(umatToKasoa.status, 200);
+    assert.equal(umatToKasoa.body.trips.length, 3);
+    assert.ok(umatToKasoa.body.trips.every((t) => t.routeCode === 'UMAT-TEMA'));
+
+    const mallamToAccraMall = await request(app).get('/api/trips?from=Mallam&destination=Accra%20Mall');
+    assert.equal(mallamToAccraMall.status, 200);
+    assert.equal(mallamToAccraMall.body.trips.length, 3);
+    assert.ok(mallamToAccraMall.body.trips.every((t) => t.routeCode === 'UMAT-TEMA'));
+
+    const accraMallToMallam = await request(app).get('/api/trips?from=Accra%20Mall&destination=Mallam');
+    assert.equal(accraMallToMallam.status, 200);
+    assert.equal(accraMallToMallam.body.trips.length, 3);
+    assert.ok(accraMallToMallam.body.trips.every((t) => t.routeCode === 'TEMA-UMAT'));
+
+    // Wrong direction on a specific route does not match
+    const umatRoute = await Route.findOne({ code: 'UMAT-TEMA' });
+    const invalidDirection = await request(app).get(
+      `/api/trips?routeId=${umatRoute._id}&from=Tema&destination=UMaT`
     );
-
-    const fromTrips = await request(app).get('/api/trips?from=Tema&destination=UMaT');
-    assert.equal(fromTrips.status, 200);
-    assert.equal(fromTrips.body.trips.length, 3);
-    assert.ok(fromTrips.body.trips.every((t) => t.origin === 'Tema' && t.destination === 'UMaT'));
+    assert.equal(invalidDirection.status, 200);
+    assert.equal(invalidDirection.body.trips.length, 0);
 
     const noTrips = await request(app).get('/api/trips?from=UMaT&destination=Tema&date=2020-01-01');
     assert.equal(noTrips.status, 200);
     assert.equal(noTrips.body.trips.length, 0);
 
-    // Admin can add, disable, rename, and delete locations
+    // Booking page carries the chosen From / Destination to prefill pickup and drop-off
+    const bookPage = await request(app).get(
+      `/book/${umatToKasoa.body.trips[0]._id}?from=UMaT&destination=Kasoa`
+    );
+    assert.equal(bookPage.status, 200);
+    assert.match(bookPage.text, /data-preselect-from="UMaT"/);
+    assert.match(bookPage.text, /data-preselect-destination="Kasoa"/);
+
+    // Admin can add, duplicate-check, reorder, rename, disable, and delete stops
     const owner = await loginAs(app, env.SEED_OWNER_EMAIL, env.SEED_OWNER_PASSWORD);
     const created = await owner.agent
-      .post('/api/admin/locations')
+      .post('/api/admin/stops')
       .set('x-csrf-token', owner.csrf)
-      .send({ name: 'Accra', order: 3 });
+      .send({ name: 'Winneba', defaultOrder: 7 });
     assert.equal(created.status, 201);
 
     const dup = await owner.agent
-      .post('/api/admin/locations')
+      .post('/api/admin/stops')
       .set('x-csrf-token', owner.csrf)
-      .send({ name: 'Accra' });
+      .send({ name: 'Winneba' });
     assert.equal(dup.status, 409);
+    assert.equal(dup.body.error.code, 'STOP_EXISTS');
+
+    const pubAfterAdd = await request(app).get('/api/stops');
+    assert.equal(pubAfterAdd.body.stops.length, 7);
+    assert.equal(pubAfterAdd.body.stops[6].name, 'Winneba');
+
+    const reordered = await owner.agent
+      .put(`/api/admin/stops/${created.body.stop._id}`)
+      .set('x-csrf-token', owner.csrf)
+      .send({ defaultOrder: 0 });
+    assert.equal(reordered.status, 200);
+    const pubAfterReorder = await request(app).get('/api/stops');
+    assert.equal(pubAfterReorder.body.stops[0].name, 'Winneba');
 
     const disabled = await owner.agent
-      .put(`/api/admin/locations/${created.body.location._id}`)
+      .put(`/api/admin/stops/${created.body.stop._id}`)
       .set('x-csrf-token', owner.csrf)
       .send({ isActive: false });
     assert.equal(disabled.status, 200);
-    assert.equal(disabled.body.location.isActive, false);
+    const pubAfterDisable = await request(app).get('/api/stops');
+    assert.deepEqual(pubAfterDisable.body.stops.map((s) => s.name), expectedStops);
 
-    const pubAfterDisable = await request(app).get('/api/locations');
-    assert.equal(pubAfterDisable.body.locations.length, 2);
-
-    // Deleting a location referenced by a route is blocked
-    const temaLoc = await Location.findOne({ slug: 'tema' });
+    // Deleting a stop used by routes is blocked
+    const temaStop = await Stop.findOne({ slug: 'tema' });
     const blocked = await owner.agent
-      .delete(`/api/admin/locations/${temaLoc._id}`)
+      .delete(`/api/admin/stops/${temaStop._id}`)
       .set('x-csrf-token', owner.csrf);
     assert.equal(blocked.status, 409);
-    assert.equal(blocked.body.error.code, 'LOCATION_IN_USE');
+    assert.equal(blocked.body.error.code, 'STOP_IN_USE');
 
-    // Renaming a location keeps matching route endpoints in sync
-    const renamedLoc = await owner.agent
-      .put(`/api/admin/locations/${temaLoc._id}`)
+    // Renaming a stop keeps route endpoints in sync and updates search results
+    const renamedStop = await owner.agent
+      .put(`/api/admin/stops/${temaStop._id}`)
       .set('x-csrf-token', owner.csrf)
       .send({ name: 'Tema Port' });
-    assert.equal(renamedLoc.status, 200);
-    const syncedTrips = await request(app).get('/api/trips?from=Tema%20Port&destination=UMaT');
+    assert.equal(renamedStop.status, 200);
+    const syncedTrips = await request(app).get('/api/trips?from=UMaT&destination=Tema%20Port');
     assert.equal(syncedTrips.status, 200);
     assert.equal(syncedTrips.body.trips.length, 3);
 
-    // Admin can change a route's From / Destination to another active location
-    const routeRes = await owner.agent.get('/api/admin/routes');
-    const temaUmat = routeRes.body.routes.find((r) => r.code === 'TEMA-UMAT');
-    const renamed = await owner.agent
-      .put(`/api/admin/routes/${temaUmat._id}`)
-      .set('x-csrf-token', owner.csrf)
-      .send({ origin: 'UMaT', destination: 'Tema Port' });
-    assert.equal(renamed.status, 200);
-
-    const flipped = await request(app).get('/api/trips?from=UMaT&destination=Tema%20Port');
-    assert.equal(flipped.status, 200);
-    assert.equal(flipped.body.trips.length, 6);
-    assert.ok(flipped.body.trips.every((t) => t.origin === 'UMaT' && t.destination === 'Tema Port'));
-
-    // Unused location can be deleted
+    // Unused stop can be deleted
     const deleted = await owner.agent
-      .delete(`/api/admin/locations/${created.body.location._id}`)
+      .delete(`/api/admin/stops/${created.body.stop._id}`)
       .set('x-csrf-token', owner.csrf);
     assert.equal(deleted.status, 200);
   });

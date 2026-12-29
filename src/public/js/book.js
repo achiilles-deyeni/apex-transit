@@ -205,6 +205,29 @@ document.addEventListener('DOMContentLoaded', function () {
   payNowBtn.addEventListener('click', function () { submitBooking('pay_now'); });
   reserveBtn.addEventListener('click', function () { submitBooking('reservation'); });
 
+  function preselectStops() {
+    var from = (root.dataset.preselectFrom || '').trim().toLowerCase();
+    var dest = (root.dataset.preselectDestination || '').trim().toLowerCase();
+    if (from) {
+      var pickup = stops.find(function (s) {
+        return s.canPickup && s.name.toLowerCase() === from;
+      });
+      if (pickup) {
+        pickupSelect.value = pickup.stopId;
+        populateDropoffs();
+      }
+    }
+    if (dest) {
+      var selectedPickup = stops.find(function (s) { return s.stopId === pickupSelect.value; });
+      var dropoff = stops.find(function (s) {
+        return s.canDropoff && s.name.toLowerCase() === dest &&
+          (!selectedPickup || s.order > selectedPickup.order);
+      });
+      if (dropoff) dropoffSelect.value = dropoff.stopId;
+    }
+  }
+
   populatePickups();
+  preselectStops();
   updateSummary();
 });

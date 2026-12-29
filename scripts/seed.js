@@ -7,7 +7,6 @@ const { env } = require('../src/config/env');
 const { connectDB, disconnectDB, ensureAllIndexes } = require('../src/config/db');
 const {
   Stop,
-  Location,
   Route,
   Bus,
   Trip,
@@ -49,21 +48,26 @@ async function seedDatabase({ quiet = false } = {}) {
   );
   log('✓ Settings ready');
 
-  // 2. Stops (Tema -> China Mall -> Accra Mall -> Mallam -> Kasoa -> UMaT)
+  // 2. Stops — prefilled From / Destination dropdown order shown on the homepage:
+  // UMaT -> Kasoa -> Mallam -> Accra Mall -> China Mall -> Tema
+  // (Admin can rename, reorder, disable, add, or delete stops from the admin console.)
   const stopDefs = [
-    { name: 'Tema', slug: 'tema', landmark: 'Community 1 / Motorway Roundabout', defaultOrder: 1 },
-    { name: 'China Mall', slug: 'china-mall', landmark: 'Spintex China Mall frontage', defaultOrder: 2 },
-    { name: 'Accra Mall', slug: 'accra-mall', landmark: 'Tetteh Quarshie / Accra Mall bus bay', defaultOrder: 3 },
-    { name: 'Mallam', slug: 'mallam', landmark: 'Mallam Junction overpass', defaultOrder: 4 },
-    { name: 'Kasoa', slug: 'kasoa', landmark: 'Kasoa main station / overhead', defaultOrder: 5 },
-    { name: 'UMaT', slug: 'umat', landmark: 'UMaT Main Campus, Tarkwa', defaultOrder: 6 },
+    { name: 'UMaT', slug: 'umat', landmark: 'UMaT Main Campus, Tarkwa', defaultOrder: 1 },
+    { name: 'Kasoa', slug: 'kasoa', landmark: 'Kasoa main station / overhead', defaultOrder: 2 },
+    { name: 'Mallam', slug: 'mallam', landmark: 'Mallam Junction overpass', defaultOrder: 3 },
+    { name: 'Accra Mall', slug: 'accra-mall', landmark: 'Tetteh Quarshie / Accra Mall bus bay', defaultOrder: 4 },
+    { name: 'China Mall', slug: 'china-mall', landmark: 'Spintex China Mall frontage', defaultOrder: 5 },
+    { name: 'Tema', slug: 'tema', landmark: 'Community 1 / Motorway Roundabout', defaultOrder: 6 },
   ];
 
   const stopBySlug = {};
   for (const def of stopDefs) {
     const doc = await Stop.findOneAndUpdate(
       { slug: def.slug },
-      { $setOnInsert: { ...def, isActive: true } },
+      {
+        $set: { defaultOrder: def.defaultOrder },
+        $setOnInsert: { name: def.name, landmark: def.landmark, isActive: true },
+      },
       { upsert: true, new: true }
     );
     stopBySlug[def.slug] = doc;
@@ -119,23 +123,6 @@ async function seedDatabase({ quiet = false } = {}) {
     { upsert: true, new: true }
   );
   log('✓ 2 routes ready (Tema <-> UMaT)');
-
-  // 3b. Homepage From / Destination locations (derived from active routes, idempotent)
-  const endpointNames = [];
-  for (const r of [temaToUmat, umatToTema]) {
-    for (const label of [r.origin, r.destination]) {
-      if (label && !endpointNames.includes(label)) endpointNames.push(label);
-    }
-  }
-  for (const [idx, name] of endpointNames.entries()) {
-    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    await Location.findOneAndUpdate(
-      { slug },
-      { $setOnInsert: { name, slug, order: idx + 1, isActive: true } },
-      { upsert: true, new: true }
-    );
-  }
-  log(`✓ ${endpointNames.length} locations ready (${endpointNames.join(', ')})`);
 
   // 4. Single shared bus serving all routes
   // Admin can change busCount and seatsPerBus at any time from the admin dashboard.

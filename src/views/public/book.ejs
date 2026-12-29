@@ -34,7 +34,9 @@
        data-max-seats="<%= settings.maxSeatsPerBooking || 6 %>"
        data-hold-minutes="<%= settings.checkoutHoldMinutes || 15 %>"
        data-res-hours="<%= settings.reservationHours || 24 %>"
-       data-stops="<%= JSON.stringify(trip.stops) %>">
+       data-stops="<%= JSON.stringify(trip.stops) %>"
+       data-preselect-from="<%= preselectFrom || '' %>"
+       data-preselect-destination="<%= preselectDestination || '' %>">
 
     <h2 class="h5 fw-bold mb-3" style="color:#060B5B;">1. Journey Details</h2>
     <div class="row g-3 mb-4">

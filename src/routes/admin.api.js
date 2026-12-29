@@ -5,7 +5,6 @@ const bcrypt = require('bcrypt');
 const { z } = require('zod');
 const {
   Stop,
-  Location,
   Route,
   Bus,
   Trip,
@@ -105,7 +104,15 @@ router.get('/dashboard', asyncHandler(async (_req, res) => {
   res.json({ summary });
 }));
 
-// --- Stops CRUD ---
+// --- Stops CRUD (also powers the homepage From / Destination dropdowns) ---
+function slugify(value) {
+  return String(value).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 const stopSchema = z.object({
   name: z.string().trim().min(2).max(80),
   slug: z.string().trim().toLowerCase().regex(/^[a-z0-9-]+$/).optional(),
@@ -120,7 +127,10 @@ router.get('/stops', asyncHandler(async (_req, res) => {
 }));
 
 router.post('/stops', verifyCsrf, validate(stopSchema), asyncHandler(async (req, res) => {
-  const slug = req.body.slug || req.body.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const slug = req.body.slug || slugify(req.body.name);
+  if (!slug) throw new AppError(400, 'INVALID_STOP', 'Stop name must include letters or numbers.');
+  const exists = await Stop.findOne({ slug });
+  if (exists) throw new AppError(409, 'STOP_EXISTS', 'A stop with this name already exists.');
   const stop = await Stop.create({ ...req.body, slug });
   await recordAudit({ actor: req.admin, action: 'stop.create', entityType: 'Stop', entityId: stop._id, after: stop.toObject(), req });
   res.status(201).json({ stop });
@@ -129,80 +139,44 @@ router.post('/stops', verifyCsrf, validate(stopSchema), asyncHandler(async (req,
 router.put('/stops/:id', verifyCsrf, validate(stopSchema.partial()), asyncHandler(async (req, res) => {
   const before = await Stop.findById(req.params.id).lean();
   if (!before) throw new AppError(404, 'STOP_NOT_FOUND', 'Stop not found.');
-  const stop = await Stop.findByIdAndUpdate(req.params.id, { $set: req.body }, { new: true, runValidators: true });
+
+  const update = { ...req.body };
+  if (update.name && update.name !== before.name && !update.slug) {
+    update.slug = slugify(update.name);
+    const clash = await Stop.findOne({ slug: update.slug, _id: { $ne: req.params.id } });
+    if (clash) throw new AppError(409, 'STOP_EXISTS', 'Another stop already uses this name.');
+  }
+  if (update.slug) {
+    const clash = await Stop.findOne({ slug: update.slug, _id: { $ne: req.params.id } });
+    if (clash) throw new AppError(409, 'STOP_EXISTS', 'Another stop already uses this slug.');
+  }
+
+  const stop = await Stop.findByIdAndUpdate(req.params.id, { $set: update }, { new: true, runValidators: true });
+
+  // Keep route origin/destination labels in sync when a stop is renamed
+  if (update.name && update.name !== before.name) {
+    const pattern = new RegExp(`^${escapeRegex(before.name)}$`, 'i');
+    await Route.updateMany({ origin: pattern }, { $set: { origin: stop.name } });
+    await Route.updateMany({ destination: pattern }, { $set: { destination: stop.name } });
+  }
+
   await recordAudit({ actor: req.admin, action: 'stop.update', entityType: 'Stop', entityId: stop._id, before, after: stop.toObject(), req });
   res.json({ stop });
 }));
 
-// --- Locations (Homepage From / Destination dropdown options) ---
-function slugify(value) {
-  return String(value).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-}
-
-const locationSchema = z.object({
-  name: z.string().trim().min(2).max(80),
-  slug: z.string().trim().toLowerCase().regex(/^[a-z0-9-]+$/).optional(),
-  order: z.coerce.number().int().min(0).optional().default(0),
-  isActive: z.boolean().optional().default(true),
-});
-
-router.get('/locations', asyncHandler(async (_req, res) => {
-  const locations = await Location.find().sort({ order: 1, name: 1 }).lean();
-  res.json({ locations });
-}));
-
-router.post('/locations', verifyCsrf, validate(locationSchema), asyncHandler(async (req, res) => {
-  const slug = req.body.slug || slugify(req.body.name);
-  if (!slug) throw new AppError(400, 'INVALID_LOCATION', 'Location name must include letters or numbers.');
-  const exists = await Location.findOne({ slug });
-  if (exists) throw new AppError(409, 'LOCATION_EXISTS', 'This location already exists.');
-  const location = await Location.create({ ...req.body, slug });
-  await recordAudit({ actor: req.admin, action: 'location.create', entityType: 'Location', entityId: location._id, after: location.toObject(), req });
-  res.status(201).json({ location });
-}));
-
-router.put('/locations/:id', verifyCsrf, validate(locationSchema.partial()), asyncHandler(async (req, res) => {
-  const location = await Location.findById(req.params.id);
-  if (!location) throw new AppError(404, 'LOCATION_NOT_FOUND', 'Location not found.');
-  const before = location.toObject();
-  const oldName = location.name;
-  if (req.body.name && !req.body.slug) {
-    location.slug = slugify(req.body.name);
-    const clash = await Location.findOne({ slug: location.slug, _id: { $ne: location._id } });
-    if (clash) throw new AppError(409, 'LOCATION_EXISTS', 'Another location already uses this name.');
-  }
-  Object.assign(location, req.body);
-  await location.save();
-
-  // Keep route endpoints in sync when a location is renamed so homepage searches still match
-  if (req.body.name && req.body.name !== oldName) {
-    const pattern = new RegExp(`^${oldName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
-    await Route.updateMany({ origin: pattern }, { $set: { origin: location.name } });
-    await Route.updateMany({ destination: pattern }, { $set: { destination: location.name } });
-  }
-
-  await recordAudit({ actor: req.admin, action: 'location.update', entityType: 'Location', entityId: location._id, before, after: location.toObject(), req });
-  res.json({ location });
-}));
-
-router.delete('/locations/:id', verifyCsrf, asyncHandler(async (req, res) => {
-  const location = await Location.findById(req.params.id);
-  if (!location) throw new AppError(404, 'LOCATION_NOT_FOUND', 'Location not found.');
-  const usedByRoute = await Route.findOne({
-    $or: [
-      { origin: new RegExp(`^${location.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
-      { destination: new RegExp(`^${location.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
-    ],
-  }).lean();
+router.delete('/stops/:id', verifyCsrf, asyncHandler(async (req, res) => {
+  const stop = await Stop.findById(req.params.id);
+  if (!stop) throw new AppError(404, 'STOP_NOT_FOUND', 'Stop not found.');
+  const usedByRoute = await Route.findOne({ 'stops.stopId': stop._id }).lean();
   if (usedByRoute) {
     throw new AppError(
       409,
-      'LOCATION_IN_USE',
-      `Cannot delete "${location.name}" while it is used by route "${usedByRoute.name}". Deactivate it instead or update the route.`
+      'STOP_IN_USE',
+      `Cannot delete "${stop.name}" while it is part of route "${usedByRoute.name}". Disable it instead or remove it from the route first.`
     );
   }
-  await recordAudit({ actor: req.admin, action: 'location.delete', entityType: 'Location', entityId: location._id, before: location.toObject(), req });
-  await location.deleteOne();
+  await recordAudit({ actor: req.admin, action: 'stop.delete', entityType: 'Stop', entityId: stop._id, before: stop.toObject(), req });
+  await stop.deleteOne();
   res.json({ ok: true });
 }));
 

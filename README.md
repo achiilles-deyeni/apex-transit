@@ -13,7 +13,7 @@ Mobile-first bus booking, seat selection, Paystack payment, SMS notification, an
 ## Features
 
 - **Passenger Flow (no account required):**
-  1. Choose **From** and **Destination** from admin-managed dropdowns (plus optional date) to see only matching departures with live remaining capacity.
+  1. Choose **From** and **Destination** from prefilled, admin-editable stop-point dropdowns (plus optional date) to see only matching departures with live remaining capacity.
   2. Pick ordered pickup & drop-off stops, seat count, and an optional **emergency contact** (name, phone, relationship).
   3. Verify Ghana phone number (`+233...`) by 6-digit SMS OTP.
   4. **Pay now** (15-min checkout hold, configurable) or **Reserve for 24 hours** (capped at booking close time).
@@ -33,8 +33,8 @@ Mobile-first bus booking, seat selection, Paystack payment, SMS notification, an
 
 - **Admin Dashboard (`/admin`):**
   - Role-based access (`owner` & `staff`), bcrypt passwords, Mongo-backed secure sessions, CSRF & rate limiting.
-  - Manage stops, routes (including From/Destination endpoints), trips, fares, reschedules/cancellations (auto-notifies passengers).
-  - Manage the From/Destination locations shown on the homepage and update the shared bus's **live GPS coordinates** for Google Maps tracking (`/track`).
+  - Manage stops (prefilled From/Destination dropdown options: UMaT → Kasoa → Mallam → Accra Mall → China Mall → Tema), routes, trips, fares, reschedules/cancellations (auto-notifies passengers).
+  - Update the shared bus's **live GPS coordinates** for Google Maps tracking (`/track`).
   - View passenger emergency contacts in bookings and trip manifests (CSV/PDF).
   - Configure the single shared bus serving all routes: **Number of Buses** and **Seats per Bus** (capacity = buses × seats). Available seats are shared across every route and decrease immediately when a booking is made.
   - Live seat map & pickup-grouped passenger manifests (JSON, CSV, PDF).

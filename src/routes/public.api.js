@@ -2,7 +2,7 @@
 
 const express = require('express');
 const { z } = require('zod');
-const { Route, Stop, Location, Bus } = require('../models');
+const { Route, Stop, Bus } = require('../models');
 const { env } = require('../config/env');
 const { AppError, asyncHandler } = require('../middleware/errors');
 const { validate } = require('../middleware/validate');
@@ -123,9 +123,13 @@ router.get('/config/public', asyncHandler(async (_req, res) => {
   });
 }));
 
-router.get('/locations', asyncHandler(async (_req, res) => {
-  const locations = await Location.find({ isActive: true }).sort({ order: 1, name: 1 }).lean();
-  res.json({ locations });
+// Active stop points powering the homepage From / Destination dropdowns
+router.get('/stops', asyncHandler(async (_req, res) => {
+  const stops = await Stop.find({ isActive: true })
+    .sort({ defaultOrder: 1, name: 1 })
+    .select('name landmark defaultOrder')
+    .lean();
+  res.json({ stops });
 }));
 
 router.get('/tracking', asyncHandler(async (_req, res) => {

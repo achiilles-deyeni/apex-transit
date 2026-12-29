@@ -2,7 +2,7 @@
 
 const express = require('express');
 const { asyncHandler, AppError } = require('../middleware/errors');
-const { Route, Location } = require('../models');
+const { Route, Stop } = require('../models');
 const {
   getGlobalSettings,
   getTripDetails,
@@ -32,13 +32,13 @@ router.use(asyncHandler(async (_req, res, next) => {
 }));
 
 router.get('/', asyncHandler(async (_req, res) => {
-  const [locations, routes] = await Promise.all([
-    Location.find({ isActive: true }).sort({ order: 1, name: 1 }).lean(),
+  const [stops, routes] = await Promise.all([
+    Stop.find({ isActive: true }).sort({ defaultOrder: 1, name: 1 }).lean(),
     Route.find({ isActive: true }).sort({ name: 1 }).lean(),
   ]);
   res.render('public/index', {
     title: 'Book Your Seat',
-    locations,
+    stops,
     routes,
   });
 }));
@@ -54,6 +54,8 @@ router.get('/book/:tripId', asyncHandler(async (req, res) => {
   res.render('public/book', {
     title: `Book — ${trip.routeName}`,
     trip,
+    preselectFrom: typeof req.query.from === 'string' ? req.query.from : '',
+    preselectDestination: typeof req.query.destination === 'string' ? req.query.destination : '',
     departureDateFormatted: formatAccraDate(trip.departureAt),
     departureTimeFormatted: formatAccraTime(trip.departureAt),
   });

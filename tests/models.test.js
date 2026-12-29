@@ -95,7 +95,7 @@ describe('Phase 1: Data Models & Indexes (Replica Set)', () => {
     assert.equal(stops.length, 6);
     assert.deepEqual(
       stops.map((s) => s.slug),
-      ['tema', 'china-mall', 'accra-mall', 'mallam', 'kasoa', 'umat']
+      ['umat', 'kasoa', 'mallam', 'accra-mall', 'china-mall', 'tema']
     );
 
     const routes = await Route.find();

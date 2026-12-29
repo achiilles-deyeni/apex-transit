@@ -371,10 +371,6 @@ async function createHoldOrReservation({
   return { booking: createdBooking, accessToken, trip: tripDoc, route: routeDoc };
 }
 
-function escapeRegex(value) {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 async function listAvailableTrips({
   routeId = null,
   from = null,
@@ -390,15 +386,50 @@ async function listAvailableTrips({
   if (routeId) query.routeId = routeId;
   if (date) query.departureDate = date;
 
-  // From/Destination filter: match admin-configured locations against route endpoints
+  // From/Destination filter: match against the route's ordered stop points
+  // (the same stops that populate the homepage dropdowns).
   if (from || destination) {
-    const routeFilter = { isActive: true };
-    if (from) routeFilter.origin = new RegExp(`^${escapeRegex(String(from).trim())}$`, 'i');
-    if (destination) {
-      routeFilter.destination = new RegExp(`^${escapeRegex(String(destination).trim())}$`, 'i');
-    }
-    const matchingRoutes = await Route.find(routeFilter).select('_id').lean();
-    const matchingIds = matchingRoutes.map((r) => String(r._id));
+    const [routes, stopDocs] = await Promise.all([
+      Route.find({ isActive: true }).lean(),
+      Stop.find({ isActive: true }).select('name').lean(),
+    ]);
+    const stopNames = new Map(stopDocs.map((s) => [String(s._id), String(s.name).trim().toLowerCase()]));
+    const fromName = from ? String(from).trim().toLowerCase() : null;
+    const destName = destination ? String(destination).trim().toLowerCase() : null;
+
+    const matchingIds = routes
+      .filter((route) => {
+        const ordered = (route.stops || [])
+          .filter((rs) => rs.isActive !== false && stopNames.has(String(rs.stopId)))
+          .map((rs) => ({
+            name: stopNames.get(String(rs.stopId)),
+            order: rs.order,
+            canPickup: rs.canPickup,
+            canDropoff: rs.canDropoff,
+          }))
+          .sort((a, b) => a.order - b.order);
+
+        if (ordered.length > 0) {
+          const fromIdx = fromName
+            ? ordered.findIndex((s) => s.name === fromName && s.canPickup !== false)
+            : 0;
+          const destIdx = destName
+            ? ordered.findIndex((s) => s.name === destName && s.canDropoff !== false)
+            : ordered.length - 1;
+          if (fromName && fromIdx === -1) return false;
+          if (destName && destIdx === -1) return false;
+          return fromIdx < destIdx;
+        }
+
+        // Fallback for legacy routes without explicit stop sequences
+        const origin = String(route.origin || '').trim().toLowerCase();
+        const dest = String(route.destination || '').trim().toLowerCase();
+        if (fromName && fromName !== origin) return false;
+        if (destName && destName !== dest) return false;
+        return !(fromName && destName && fromName === destName);
+      })
+      .map((r) => String(r._id));
+
     if (matchingIds.length === 0) return [];
     if (routeId) {
       if (!matchingIds.includes(String(routeId))) return [];
