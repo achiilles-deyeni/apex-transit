@@ -51,6 +51,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 | `SMS_SENDER_ID` | `ApexTransit` (must match approved Sender ID) |
 | `ARKESEL_API_KEY` | Live Arkesel API v2 key |
 | `ARKESEL_SANDBOX` | `false` in production |
+| `GOOGLE_MAPS_API_KEY` | *Optional* — enables the interactive Google Maps JS API on `/track`; without it, keyless Google Maps embeds are used |
 | `SCHEDULER_ENABLED` | `true` (safe across restarts; keep on 1 primary instance or rely on idempotent MongoDB locks) |
 | `SCHEDULER_INTERVAL_MS` | `45000` (45 seconds) |
 

@@ -94,7 +94,24 @@
       Phone number verified! Choose how you want to continue below.
     </div>
 
-    <h2 class="h5 fw-bold mb-3" style="color:#060B5B;">3. Pay Now or Reserve</h2>
+    <h2 class="h5 fw-bold mb-3" style="color:#060B5B;">3. Emergency Contact <span class="text-muted fw-normal h6">(Optional)</span></h2>
+    <p class="small text-muted mb-3">In case of an emergency during your journey, who should we contact? All fields are optional, but if you fill any, please provide both a name and a phone number.</p>
+    <div class="row g-3 mb-4">
+      <div class="col-md-4">
+        <label for="emergencyName" class="form-label fw-bold small">Contact Name</label>
+        <input id="emergencyName" type="text" class="form-control" placeholder="e.g. Ama Mensah" autocomplete="off">
+      </div>
+      <div class="col-md-4">
+        <label for="emergencyPhone" class="form-label fw-bold small">Contact Phone</label>
+        <input id="emergencyPhone" type="tel" class="form-control" placeholder="e.g. 0241234567" autocomplete="off">
+      </div>
+      <div class="col-md-4">
+        <label for="emergencyRelationship" class="form-label fw-bold small">Relationship</label>
+        <input id="emergencyRelationship" type="text" class="form-control" placeholder="e.g. Sister, Parent, Friend" autocomplete="off">
+      </div>
+    </div>
+
+    <h2 class="h5 fw-bold mb-3" style="color:#060B5B;">4. Pay Now or Reserve</h2>
     <div class="row g-3">
       <div class="col-sm-6 d-grid">
         <button id="payNowBtn" type="button" class="btn btn-apx-yellow btn-lg" disabled>

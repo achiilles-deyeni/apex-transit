@@ -509,6 +509,15 @@ async function buildTripManifest(tripId) {
     .sort({ seatLabel: 1, ticketNumber: 1 })
     .lean();
 
+  const bookings = await Booking.find({
+    _id: { $in: tickets.map((t) => t.bookingId) },
+  })
+    .select('emergencyContact')
+    .lean();
+  const emergencyByBooking = new Map(
+    bookings.map((b) => [String(b._id), b.emergencyContact || null])
+  );
+
   const groupsMap = new Map();
   for (const t of tickets) {
     const pId = String(t.pickupStopId);
@@ -531,6 +540,7 @@ async function buildTripManifest(tripId) {
       amountFormatted: formatPesewas(t.amountPesewas),
       amountAscii: formatPesewasAscii(t.amountPesewas),
       checkedInAt: t.checkedInAt,
+      emergencyContact: emergencyByBooking.get(String(t.bookingId)) || null,
     });
   }
 
@@ -568,6 +578,9 @@ function generateManifestCsv(manifest) {
         'Drop-off': p.dropoffName,
         Fare: p.amountAscii,
         'Checked In': p.checkedInAt ? formatAccraDateTime(p.checkedInAt) : 'No',
+        'Emergency Contact': p.emergencyContact ? p.emergencyContact.name : '',
+        'Emergency Phone': p.emergencyContact ? p.emergencyContact.phone : '',
+        'Emergency Relationship': p.emergencyContact ? p.emergencyContact.relationship : '',
       });
     }
   }
@@ -635,7 +648,21 @@ async function generateManifestPdfBuffer(manifest) {
           .text(p.dropoffName, 432, y, { width: 80 })
           .font(fBold)
           .text(status, 514, y, { width: 45, align: 'right' });
-        y += 17;
+        y += 15;
+        if (p.emergencyContact && p.emergencyContact.name) {
+          doc
+            .font(fReg)
+            .fontSize(8)
+            .fillColor('#5B6478')
+            .text(
+              `Emergency: ${p.emergencyContact.name} — ${p.emergencyContact.phone}${p.emergencyContact.relationship ? ` (${p.emergencyContact.relationship})` : ''}`,
+              40,
+              y,
+              { width: 515 }
+            );
+          y += 12;
+        }
+        y += 2;
         doc.moveTo(36, y - 3).lineTo(559, y - 3).lineWidth(0.5).strokeColor('#DCE2EE').stroke();
       }
       y += 10;

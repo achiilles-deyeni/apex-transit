@@ -32,6 +32,32 @@ const seatCellSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const gpsSchema = new mongoose.Schema(
+  {
+    lat: {
+      type: Number,
+      required: true,
+      min: -90,
+      max: 90,
+    },
+    lng: {
+      type: Number,
+      required: true,
+      min: -180,
+      max: 180,
+    },
+    updatedAt: {
+      type: Date,
+      default: Date.now,
+    },
+    updatedBy: {
+      type: String,
+      default: 'admin',
+    },
+  },
+  { _id: false }
+);
+
 const isInt = (v) => Number.isInteger(v);
 
 /**
@@ -104,6 +130,10 @@ const busSchema = new mongoose.Schema(
       default: 0,
       min: 0,
       validate: { validator: isInt, message: 'bookedCount must be an integer' },
+    },
+    gps: {
+      type: gpsSchema,
+      default: null,
     },
     isActive: {
       type: Boolean,

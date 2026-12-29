@@ -3,6 +3,30 @@
 const mongoose = require('mongoose');
 const { GHANA_MOBILE_REGEX } = require('../utils/phone');
 
+const emergencyContactSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      trim: true,
+      maxlength: 100,
+      default: '',
+    },
+    phone: {
+      type: String,
+      trim: true,
+      maxlength: 25,
+      default: '',
+    },
+    relationship: {
+      type: String,
+      trim: true,
+      maxlength: 40,
+      default: '',
+    },
+  },
+  { _id: false }
+);
+
 const BOOKING_STATUSES = [
   'pending_payment',
   'reserved',
@@ -61,6 +85,10 @@ const bookingSchema = new mongoose.Schema(
       lowercase: true,
       maxlength: 160,
       default: '',
+    },
+    emergencyContact: {
+      type: emergencyContactSchema,
+      default: null,
     },
     seatCount: {
       type: Number,
@@ -157,6 +185,10 @@ bookingSchema.pre('validate', function checkTotals(next) {
     this.totalAmountPesewas !== this.seatCount * this.unitFarePesewas
   ) {
     return next(new Error('totalAmountPesewas must equal seatCount * unitFarePesewas'));
+  }
+  const ec = this.emergencyContact;
+  if (ec && (ec.name || ec.phone || ec.relationship) && (!ec.name || !ec.phone)) {
+    return next(new Error('Emergency contact requires both name and phone number.'));
   }
   return next();
 });

@@ -1,7 +1,10 @@
 document.addEventListener('DOMContentLoaded', function () {
   var form = document.getElementById('tripSearchForm');
-  var routeSelect = document.getElementById('routeSelect');
+  var fromSelect = document.getElementById('fromSelect');
+  var destinationSelect = document.getElementById('destinationSelect');
   var dateInput = document.getElementById('dateInput');
+  var searchPrompt = document.getElementById('searchPrompt');
+  var searchResults = document.getElementById('searchResults');
   var tripsList = document.getElementById('tripsList');
   var tripsLoading = document.getElementById('tripsLoading');
   var tripsEmpty = document.getElementById('tripsEmpty');
@@ -27,7 +30,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
       var top = el('div');
       var headerRow = el('div', { className: 'd-flex justify-content-between align-items-start gap-2 mb-2' });
-      headerRow.appendChild(el('h3', { className: 'h5 fw-bold mb-0', style: 'color:#060B5B;' }, trip.routeName));
+      headerRow.appendChild(el('h3', { className: 'h5 fw-bold mb-0', style: 'color:#060B5B;' }, (trip.origin || '') + ' → ' + (trip.destination || '')));
       headerRow.appendChild(el('span', { className: 'apx-price' }, trip.fareFormatted));
       top.appendChild(headerRow);
 
@@ -69,17 +72,32 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   async function loadTrips() {
+    var from = fromSelect.value.trim();
+    var destination = destinationSelect.value.trim();
+
+    if (!from || !destination) {
+      window.Apex.showAlert(alertBox, 'Please select both a From and a Destination location.', 'warning');
+      return;
+    }
+    if (from.toLowerCase() === destination.toLowerCase()) {
+      window.Apex.showAlert(alertBox, 'From and Destination must be different.', 'warning');
+      return;
+    }
+
     window.Apex.hideAlert(alertBox);
+    searchPrompt.classList.add('d-none');
+    searchResults.classList.remove('d-none');
     tripsLoading.classList.remove('d-none');
     tripsEmpty.classList.add('d-none');
     tripsList.textContent = '';
 
     var params = new URLSearchParams();
-    if (routeSelect.value) params.set('routeId', routeSelect.value);
+    params.set('from', from);
+    params.set('destination', destination);
     if (dateInput.value) params.set('date', dateInput.value);
 
     try {
-      var data = await window.Apex.apiFetch('/api/trips' + (params.toString() ? '?' + params.toString() : ''));
+      var data = await window.Apex.apiFetch('/api/trips?' + params.toString());
       renderTrips(data.trips);
     } catch (err) {
       window.Apex.showAlert(alertBox, err.message, 'danger');
@@ -94,10 +112,11 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 
   clearBtn.addEventListener('click', function () {
-    routeSelect.value = '';
+    fromSelect.value = '';
+    destinationSelect.value = '';
     dateInput.value = '';
-    loadTrips();
+    window.Apex.hideAlert(alertBox);
+    searchResults.classList.add('d-none');
+    searchPrompt.classList.remove('d-none');
   });
-
-  loadTrips();
 });

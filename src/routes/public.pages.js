@@ -2,7 +2,7 @@
 
 const express = require('express');
 const { asyncHandler, AppError } = require('../middleware/errors');
-const { Route } = require('../models');
+const { Route, Location } = require('../models');
 const {
   getGlobalSettings,
   getTripDetails,
@@ -32,12 +32,22 @@ router.use(asyncHandler(async (_req, res, next) => {
 }));
 
 router.get('/', asyncHandler(async (_req, res) => {
-  const routes = await Route.find({ isActive: true }).sort({ name: 1 }).lean();
+  const [locations, routes] = await Promise.all([
+    Location.find({ isActive: true }).sort({ order: 1, name: 1 }).lean(),
+    Route.find({ isActive: true }).sort({ name: 1 }).lean(),
+  ]);
   res.render('public/index', {
     title: 'Book Your Seat',
+    locations,
     routes,
   });
 }));
+
+router.get('/track', (_req, res) => {
+  res.render('public/track', {
+    title: 'Live Bus Tracking',
+  });
+});
 
 router.get('/book/:tripId', asyncHandler(async (req, res) => {
   const trip = await getTripDetails(req.params.tripId);

@@ -7,6 +7,7 @@ document.addEventListener('DOMContentLoaded', function () {
   var el = window.Apex.el;
   var api = window.Apex.apiFetch;
   var tripsCache = [];
+  var locationsCache = [];
 
   function notify(msg, type) {
     window.Apex.showAlert(alertBox, msg, type || 'success');
@@ -41,12 +42,144 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
+  function renderAdminGpsMap(gps) {
+    var box = document.getElementById('adminGpsMap');
+    var status = document.getElementById('gpsStatus');
+    box.textContent = '';
+    var hasGps = Boolean(gps && Number.isFinite(Number(gps.lat)) && Number.isFinite(Number(gps.lng)));
+    var lat = hasGps ? Number(gps.lat) : 5.6037;
+    var lng = hasGps ? Number(gps.lng) : -0.1870;
+    var query = hasGps ? lat + ',' + lng : 'Ghana';
+
+    status.textContent = '';
+    if (hasGps && gps.updatedAt) {
+      status.appendChild(el('span', { className: 'fw-bold' }, 'Last updated: ' + window.Apex.formatAccraDateTime(gps.updatedAt)));
+      status.appendChild(el('a', {
+        href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(lat + ',' + lng),
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        className: 'ms-2 small fw-bold',
+      }, 'Open in Google Maps ↗'));
+      document.getElementById('gpsLat').value = lat;
+      document.getElementById('gpsLng').value = lng;
+    } else {
+      status.textContent = 'No GPS location set yet. Enter coordinates or use your device location.';
+    }
+
+    var iframe = el('iframe', {
+      title: 'Bus GPS Google Map',
+      src: 'https://maps.google.com/maps?q=' + encodeURIComponent(query) + '&z=' + (hasGps ? 15 : 7) + '&output=embed',
+      style: 'width:100%;height:280px;border:0;',
+      loading: 'lazy',
+    });
+    box.appendChild(iframe);
+  }
+
+  function renderLocationsAndRouteEndpoints(locations, routes) {
+    locationsCache = locations;
+    var locWrap = document.getElementById('locationsList');
+    locWrap.textContent = '';
+    if (locations.length === 0) {
+      locWrap.appendChild(el('div', { className: 'text-muted' }, 'No locations yet. Add at least two (e.g. Tema and UMaT).'));
+    }
+    locations.forEach(function (loc) {
+      var row = el('div', { className: 'border rounded p-2 d-flex justify-content-between align-items-center gap-2' });
+      row.appendChild(el('div', {}, loc.name + (loc.isActive ? '' : ' [DISABLED]')));
+      var actions = el('div', { className: 'd-flex gap-1' });
+      var editBtn = el('button', { type: 'button', className: 'btn btn-sm btn-outline-primary' }, 'Rename');
+      editBtn.addEventListener('click', async function () {
+        var name = window.prompt('New location name:', loc.name);
+        if (!name) return;
+        try {
+          await api('/api/admin/locations/' + loc._id, { method: 'PUT', body: { name: name.trim() } });
+          notify('Location renamed.');
+          loadTripsAndRefs();
+        } catch (err) { notify(err.message, 'danger'); }
+      });
+      actions.appendChild(editBtn);
+
+      var toggleBtn = el('button', { type: 'button', className: 'btn btn-sm btn-outline-secondary' }, loc.isActive ? 'Disable' : 'Enable');
+      toggleBtn.addEventListener('click', async function () {
+        try {
+          await api('/api/admin/locations/' + loc._id, { method: 'PUT', body: { isActive: !loc.isActive } });
+          notify('Location updated.');
+          loadTripsAndRefs();
+        } catch (err) { notify(err.message, 'danger'); }
+      });
+      actions.appendChild(toggleBtn);
+
+      var delBtn = el('button', { type: 'button', className: 'btn btn-sm btn-outline-danger' }, 'Delete');
+      delBtn.addEventListener('click', async function () {
+        if (!window.confirm('Delete location "' + loc.name + '"?')) return;
+        try {
+          await api('/api/admin/locations/' + loc._id, { method: 'DELETE' });
+          notify('Location deleted.');
+          loadTripsAndRefs();
+        } catch (err) { notify(err.message, 'danger'); }
+      });
+      actions.appendChild(delBtn);
+      row.appendChild(actions);
+      locWrap.appendChild(row);
+    });
+
+    var rWrap = document.getElementById('routeLocationsList');
+    rWrap.textContent = '';
+    routes.forEach(function (r) {
+      var row = el('div', { className: 'border rounded p-2' });
+      row.appendChild(el('div', { className: 'fw-bold mb-1' }, r.name + ' (' + r.code + ')'));
+      var grid = el('div', { className: 'row g-2 align-items-end' });
+      var fromCol = el('div', { className: 'col-5' });
+      fromCol.appendChild(el('label', { className: 'form-label small mb-0' }, 'From'));
+      var fromSel = el('select', { className: 'form-select form-select-sm' });
+      var toCol = el('div', { className: 'col-5' });
+      toCol.appendChild(el('label', { className: 'form-label small mb-0' }, 'Destination'));
+      var toSel = el('select', { className: 'form-select form-select-sm' });
+      var saveCol = el('div', { className: 'col-2 d-grid' });
+      var saveBtn = el('button', { type: 'button', className: 'btn btn-sm btn-apx-yellow' }, 'Save');
+
+      function fillSelect(sel, current) {
+        sel.textContent = '';
+        var hasCurrent = locations.some(function (l) { return l.name === current; });
+        if (current && !hasCurrent) sel.appendChild(el('option', { value: current }, current + ' [INACTIVE]'));
+        locations.forEach(function (l) { sel.appendChild(el('option', { value: l.name }, l.name)); });
+        sel.value = current || '';
+      }
+      fillSelect(fromSel, r.origin);
+      fillSelect(toSel, r.destination);
+
+      saveBtn.addEventListener('click', async function () {
+        if (!fromSel.value || !toSel.value || fromSel.value === toSel.value) {
+          notify('Choose a different From and Destination.', 'warning');
+          return;
+        }
+        try {
+          await api('/api/admin/routes/' + r._id, {
+            method: 'PUT',
+            body: { origin: fromSel.value, destination: toSel.value },
+          });
+          notify('Route endpoints saved. Homepage search now uses these locations.');
+          loadTripsAndRefs();
+        } catch (err) { notify(err.message, 'danger'); }
+      });
+
+      fromCol.appendChild(fromSel);
+      toCol.appendChild(toSel);
+      saveCol.appendChild(saveBtn);
+      grid.appendChild(fromCol);
+      grid.appendChild(toCol);
+      grid.appendChild(saveCol);
+      row.appendChild(grid);
+      rWrap.appendChild(row);
+    });
+  }
+
   async function loadTripsAndRefs() {
-    var [tRes, rRes, bRes, sRes] = await Promise.all([
+    var [tRes, rRes, bRes, sRes, lRes] = await Promise.all([
       api('/api/admin/trips'),
       api('/api/admin/routes'),
       api('/api/admin/buses'),
       api('/api/admin/stops'),
+      api('/api/admin/locations'),
     ]);
     tripsCache = tRes.trips;
 
@@ -66,6 +199,8 @@ document.addEventListener('DOMContentLoaded', function () {
       document.getElementById('busCount').value = bus.busCount || 1;
       document.getElementById('seatsPerBus').value = bus.seatsPerBus || 45;
     }
+    renderAdminGpsMap(bus ? bus.gps : null);
+    renderLocationsAndRouteEndpoints(lRes.locations, rRes.routes);
 
     checkinTrip.textContent = '';
     checkinTrip.appendChild(el('option', { value: '' }, 'Any trip'));
@@ -161,9 +296,11 @@ document.addEventListener('DOMContentLoaded', function () {
     manRes.groups.forEach(function (g) {
       mBox.appendChild(el('div', { className: 'bg-warning-subtle px-2 py-1 fw-bold rounded mt-2' }, 'Pickup: ' + g.pickupName + ' (' + g.passengers.length + ')'));
       g.passengers.forEach(function (p) {
-        mBox.appendChild(el('div', { className: 'border-bottom py-1' },
-          'Seat ' + p.seatLabel + ' • ' + p.ticketNumber + ' • ' + p.passengerName + ' (' + p.phoneE164 + ') → ' + p.dropoffName + (p.checkedInAt ? ' [BOARDED]' : '')
-        ));
+        var pLine = 'Seat ' + p.seatLabel + ' • ' + p.ticketNumber + ' • ' + p.passengerName + ' (' + p.phoneE164 + ') → ' + p.dropoffName + (p.checkedInAt ? ' [BOARDED]' : '');
+        if (p.emergencyContact && p.emergencyContact.name) {
+          pLine += ' • Emergency: ' + p.emergencyContact.name + ' (' + p.emergencyContact.phone + (p.emergencyContact.relationship ? ', ' + p.emergencyContact.relationship : '') + ')';
+        }
+        mBox.appendChild(el('div', { className: 'border-bottom py-1' }, pLine));
       });
     });
   }
@@ -186,6 +323,9 @@ document.addEventListener('DOMContentLoaded', function () {
       var info = el('div');
       info.appendChild(el('strong', { style: 'color:#060B5B;' }, b.bookingRef + ' • ' + b.contactName + ' (' + b.phoneE164 + ')'));
       info.appendChild(el('div', { className: 'text-muted' }, (b.routeId ? b.routeId.name : '') + ' • ' + (b.tripId ? b.tripId.departureDate + ' ' + b.tripId.departureTime : '') + ' • ' + b.seatCount + ' seat(s) • ' + b.totalFormatted + ' • ' + b.status.toUpperCase()));
+      if (b.emergencyContact && b.emergencyContact.name) {
+        info.appendChild(el('div', { className: 'text-muted small' }, 'Emergency: ' + b.emergencyContact.name + ' — ' + b.emergencyContact.phone + (b.emergencyContact.relationship ? ' (' + b.emergencyContact.relationship + ')' : '')));
+      }
       card.appendChild(info);
 
       var actions = el('div', { className: 'd-flex gap-1' });
@@ -384,6 +524,53 @@ document.addEventListener('DOMContentLoaded', function () {
       e.target.reset();
       loadTripsAndRefs();
     } catch (err) { notify(err.message, 'danger'); }
+  });
+
+  document.getElementById('createLocationForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    try {
+      await api('/api/admin/locations', {
+        method: 'POST',
+        body: {
+          name: document.getElementById('locationName').value,
+          order: Number(document.getElementById('locationOrder').value || 0),
+        },
+      });
+      notify('Location added to From / Destination dropdowns.');
+      e.target.reset();
+      loadTripsAndRefs();
+    } catch (err) { notify(err.message, 'danger'); }
+  });
+
+  document.getElementById('gpsForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    try {
+      var res = await api('/api/admin/buses/gps', {
+        method: 'PUT',
+        body: {
+          lat: Number(document.getElementById('gpsLat').value),
+          lng: Number(document.getElementById('gpsLng').value),
+        },
+      });
+      notify('Bus GPS location updated.');
+      renderAdminGpsMap(res.gps);
+    } catch (err) { notify(err.message, 'danger'); }
+  });
+
+  document.getElementById('gpsLocateBtn').addEventListener('click', function () {
+    if (!navigator.geolocation) {
+      notify('Geolocation is not supported by this browser.', 'warning');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        document.getElementById('gpsLat').value = pos.coords.latitude.toFixed(6);
+        document.getElementById('gpsLng').value = pos.coords.longitude.toFixed(6);
+        notify('Coordinates filled. Click "Update Bus Location" to save.');
+      },
+      function () { notify('Could not get your location. Enter coordinates manually.', 'warning'); },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
   });
 
   document.getElementById('bulkSmsForm').addEventListener('submit', async function (e) {

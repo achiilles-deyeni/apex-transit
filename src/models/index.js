@@ -1,6 +1,7 @@
 'use strict';
 
 const Stop = require('./Stop');
+const Location = require('./Location');
 const Route = require('./Route');
 const Bus = require('./Bus');
 const Trip = require('./Trip');
@@ -16,6 +17,7 @@ const Counter = require('./Counter');
 
 const ALL_MODELS = [
   Stop,
+  Location,
   Route,
   Bus,
   Trip,
@@ -32,6 +34,7 @@ const ALL_MODELS = [
 
 module.exports = {
   Stop,
+  Location,
   Route,
   Bus,
   Trip,

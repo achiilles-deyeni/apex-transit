@@ -5,6 +5,7 @@ const bcrypt = require('bcrypt');
 const { z } = require('zod');
 const {
   Stop,
+  Location,
   Route,
   Bus,
   Trip,
@@ -133,6 +134,78 @@ router.put('/stops/:id', verifyCsrf, validate(stopSchema.partial()), asyncHandle
   res.json({ stop });
 }));
 
+// --- Locations (Homepage From / Destination dropdown options) ---
+function slugify(value) {
+  return String(value).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+const locationSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  slug: z.string().trim().toLowerCase().regex(/^[a-z0-9-]+$/).optional(),
+  order: z.coerce.number().int().min(0).optional().default(0),
+  isActive: z.boolean().optional().default(true),
+});
+
+router.get('/locations', asyncHandler(async (_req, res) => {
+  const locations = await Location.find().sort({ order: 1, name: 1 }).lean();
+  res.json({ locations });
+}));
+
+router.post('/locations', verifyCsrf, validate(locationSchema), asyncHandler(async (req, res) => {
+  const slug = req.body.slug || slugify(req.body.name);
+  if (!slug) throw new AppError(400, 'INVALID_LOCATION', 'Location name must include letters or numbers.');
+  const exists = await Location.findOne({ slug });
+  if (exists) throw new AppError(409, 'LOCATION_EXISTS', 'This location already exists.');
+  const location = await Location.create({ ...req.body, slug });
+  await recordAudit({ actor: req.admin, action: 'location.create', entityType: 'Location', entityId: location._id, after: location.toObject(), req });
+  res.status(201).json({ location });
+}));
+
+router.put('/locations/:id', verifyCsrf, validate(locationSchema.partial()), asyncHandler(async (req, res) => {
+  const location = await Location.findById(req.params.id);
+  if (!location) throw new AppError(404, 'LOCATION_NOT_FOUND', 'Location not found.');
+  const before = location.toObject();
+  const oldName = location.name;
+  if (req.body.name && !req.body.slug) {
+    location.slug = slugify(req.body.name);
+    const clash = await Location.findOne({ slug: location.slug, _id: { $ne: location._id } });
+    if (clash) throw new AppError(409, 'LOCATION_EXISTS', 'Another location already uses this name.');
+  }
+  Object.assign(location, req.body);
+  await location.save();
+
+  // Keep route endpoints in sync when a location is renamed so homepage searches still match
+  if (req.body.name && req.body.name !== oldName) {
+    const pattern = new RegExp(`^${oldName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
+    await Route.updateMany({ origin: pattern }, { $set: { origin: location.name } });
+    await Route.updateMany({ destination: pattern }, { $set: { destination: location.name } });
+  }
+
+  await recordAudit({ actor: req.admin, action: 'location.update', entityType: 'Location', entityId: location._id, before, after: location.toObject(), req });
+  res.json({ location });
+}));
+
+router.delete('/locations/:id', verifyCsrf, asyncHandler(async (req, res) => {
+  const location = await Location.findById(req.params.id);
+  if (!location) throw new AppError(404, 'LOCATION_NOT_FOUND', 'Location not found.');
+  const usedByRoute = await Route.findOne({
+    $or: [
+      { origin: new RegExp(`^${location.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+      { destination: new RegExp(`^${location.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+    ],
+  }).lean();
+  if (usedByRoute) {
+    throw new AppError(
+      409,
+      'LOCATION_IN_USE',
+      `Cannot delete "${location.name}" while it is used by route "${usedByRoute.name}". Deactivate it instead or update the route.`
+    );
+  }
+  await recordAudit({ actor: req.admin, action: 'location.delete', entityType: 'Location', entityId: location._id, before: location.toObject(), req });
+  await location.deleteOne();
+  res.json({ ok: true });
+}));
+
 // --- Routes CRUD ---
 const routeStopInput = z.object({
   stopId: oid,
@@ -228,6 +301,37 @@ router.post('/buses', verifyCsrf, validate(busSchema), asyncHandler(async (req, 
   await recordAudit({ actor: req.admin, action: 'bus.create', entityType: 'Bus', entityId: bus._id, after: { name: bus.name, busCount: bus.busCount, seatsPerBus: bus.seatsPerBus, capacity: bus.capacity }, req });
   res.status(201).json({ bus: busPayload(bus), created: true });
 }));
+
+router.put(
+  '/buses/gps',
+  verifyCsrf,
+  validate(z.object({
+    lat: z.coerce.number().min(-90).max(90),
+    lng: z.coerce.number().min(-180).max(180),
+    updatedBy: z.string().trim().max(60).optional(),
+  })),
+  asyncHandler(async (req, res) => {
+    const bus = await getSharedBus();
+    const before = bus.gps ? { ...bus.gps } : null;
+    bus.gps = {
+      lat: req.body.lat,
+      lng: req.body.lng,
+      updatedAt: new Date(),
+      updatedBy: req.body.updatedBy || String(req.admin.email || req.admin.name || 'admin'),
+    };
+    await bus.save();
+    await recordAudit({
+      actor: req.admin,
+      action: 'bus.gps_update',
+      entityType: 'Bus',
+      entityId: bus._id,
+      before,
+      after: bus.gps,
+      req,
+    });
+    res.json({ ok: true, gps: bus.gps });
+  })
+);
 
 router.put('/buses/:id', verifyCsrf, validate(busSchema.partial()), asyncHandler(async (req, res) => {
   const bus = await Bus.findById(req.params.id);

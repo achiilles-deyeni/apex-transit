@@ -13,14 +13,14 @@ Mobile-first bus booking, seat selection, Paystack payment, SMS notification, an
 ## Features
 
 - **Passenger Flow (no account required):**
-  1. Search route (`Tema ↔ UMaT`), date, and trip with live remaining capacity.
-  2. Pick ordered pickup & drop-off stops and seat count (multi-seat bookings supported).
+  1. Choose **From** and **Destination** from admin-managed dropdowns (plus optional date) to see only matching departures with live remaining capacity.
+  2. Pick ordered pickup & drop-off stops, seat count, and an optional **emergency contact** (name, phone, relationship).
   3. Verify Ghana phone number (`+233...`) by 6-digit SMS OTP.
   4. **Pay now** (15-min checkout hold, configurable) or **Reserve for 24 hours** (capped at booking close time).
   5. Pay via Paystack (MoMo & Card).
   6. **Only after server confirms payment**, the bus seat map opens to choose exact seats (or auto-assigns past cutoff).
   7. Ticket issued (`APX-YYYYMMDD-NNN`) with PII-free signed QR code, mobile web view, downloadable PDF, and SMS link.
-  8. Retrieve bookings anytime via phone number + SMS code (`/bookings/lookup`).
+  8. Retrieve bookings anytime via phone number + SMS code (`/bookings/lookup`), or follow **Track Bus** (`/track`) for live Google Maps GPS updates.
 
 - **Correctness Guarantees:**
   - Capacity enforced with MongoDB multi-document transactions and atomic conditional updates (holds + paid never exceed capacity).
@@ -33,7 +33,9 @@ Mobile-first bus booking, seat selection, Paystack payment, SMS notification, an
 
 - **Admin Dashboard (`/admin`):**
   - Role-based access (`owner` & `staff`), bcrypt passwords, Mongo-backed secure sessions, CSRF & rate limiting.
-  - Manage stops, routes, trips, fares, reschedules/cancellations (auto-notifies passengers).
+  - Manage stops, routes (including From/Destination endpoints), trips, fares, reschedules/cancellations (auto-notifies passengers).
+  - Manage the From/Destination locations shown on the homepage and update the shared bus's **live GPS coordinates** for Google Maps tracking (`/track`).
+  - View passenger emergency contacts in bookings and trip manifests (CSV/PDF).
   - Configure the single shared bus serving all routes: **Number of Buses** and **Seats per Bus** (capacity = buses × seats). Available seats are shared across every route and decrease immediately when a booking is made.
   - Live seat map & pickup-grouped passenger manifests (JSON, CSV, PDF).
   - QR / ticket check-in rejecting invalid, tampered, wrong-trip, outdated, cancelled, or already-used tickets.
@@ -65,6 +67,7 @@ npm test
 
 Visit:
 - Passenger site: `http://localhost:3000/`
+- Live bus tracking (Google Maps): `http://localhost:3000/track`
 - Booking lookup: `http://localhost:3000/bookings/lookup`
 - Admin login: `http://localhost:3000/admin/login`
 

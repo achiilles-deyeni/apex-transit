@@ -49,6 +49,8 @@ const baseSchema = z.object({
   ARKESEL_API_KEY: z.string().default(''),
   ARKESEL_SANDBOX: boolFromEnv(true),
 
+  GOOGLE_MAPS_API_KEY: z.string().default(''),
+
   SEED_OWNER_NAME: z.string().default('Apex Transit Owner'),
   SEED_OWNER_EMAIL: z.string().email().default('owner@apextransit.example'),
   SEED_OWNER_PASSWORD: z.string().default('ChangeMeNow!12345'),

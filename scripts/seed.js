@@ -7,6 +7,7 @@ const { env } = require('../src/config/env');
 const { connectDB, disconnectDB, ensureAllIndexes } = require('../src/config/db');
 const {
   Stop,
+  Location,
   Route,
   Bus,
   Trip,
@@ -118,6 +119,23 @@ async function seedDatabase({ quiet = false } = {}) {
     { upsert: true, new: true }
   );
   log('✓ 2 routes ready (Tema <-> UMaT)');
+
+  // 3b. Homepage From / Destination locations (derived from active routes, idempotent)
+  const endpointNames = [];
+  for (const r of [temaToUmat, umatToTema]) {
+    for (const label of [r.origin, r.destination]) {
+      if (label && !endpointNames.includes(label)) endpointNames.push(label);
+    }
+  }
+  for (const [idx, name] of endpointNames.entries()) {
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    await Location.findOneAndUpdate(
+      { slug },
+      { $setOnInsert: { name, slug, order: idx + 1, isActive: true } },
+      { upsert: true, new: true }
+    );
+  }
+  log(`✓ ${endpointNames.length} locations ready (${endpointNames.join(', ')})`);
 
   // 4. Single shared bus serving all routes
   // Admin can change busCount and seatsPerBus at any time from the admin dashboard.

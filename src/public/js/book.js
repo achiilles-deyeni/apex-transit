@@ -15,6 +15,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
   var contactName = document.getElementById('contactName');
   var emailInput = document.getElementById('emailInput');
+  var emergencyName = document.getElementById('emergencyName');
+  var emergencyPhone = document.getElementById('emergencyPhone');
+  var emergencyRelationship = document.getElementById('emergencyRelationship');
   var phoneInput = document.getElementById('phoneInput');
   var sendOtpBtn = document.getElementById('sendOtpBtn');
   var otpSection = document.getElementById('otpSection');
@@ -146,6 +149,21 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
 
+    var ec = {
+      name: emergencyName.value.trim(),
+      phone: emergencyPhone.value.trim(),
+      relationship: emergencyRelationship.value.trim(),
+    };
+    if (ec.name || ec.phone || ec.relationship) {
+      if (!ec.name || !ec.phone) {
+        window.Apex.showAlert(alertBox, 'Please provide both the emergency contact name and phone number.', 'warning');
+        (!ec.name ? emergencyName : emergencyPhone).focus();
+        return;
+      }
+    } else {
+      ec = null;
+    }
+
     setActionsEnabled(false);
     var activeBtn = bookingType === 'pay_now' ? payNowBtn : reserveBtn;
     var origText = activeBtn.textContent;
@@ -160,6 +178,7 @@ document.addEventListener('DOMContentLoaded', function () {
           dropoffStopId: dropoffSelect.value,
           contactName: name,
           email: emailInput.value.trim(),
+          emergencyContact: ec,
           seatCount: Number(seatCountSelect.value || 1),
           bookingType: bookingType,
         },

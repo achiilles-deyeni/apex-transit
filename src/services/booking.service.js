@@ -216,6 +216,7 @@ async function createHoldOrReservation({
   contactName,
   phoneE164,
   email = '',
+  emergencyContact = null,
   seatCount = 1,
   bookingType,
   now = new Date(),
@@ -322,6 +323,7 @@ async function createHoldOrReservation({
             contactName: contactName.trim(),
             phoneE164,
             email: (email || '').trim().toLowerCase(),
+            emergencyContact: emergencyContact || null,
             seatCount: qty,
             unitFarePesewas: tripDoc.farePesewas,
             totalAmountPesewas: qty * tripDoc.farePesewas,
@@ -369,7 +371,17 @@ async function createHoldOrReservation({
   return { booking: createdBooking, accessToken, trip: tripDoc, route: routeDoc };
 }
 
-async function listAvailableTrips({ routeId = null, date = null, now = new Date() } = {}) {
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+async function listAvailableTrips({
+  routeId = null,
+  from = null,
+  destination = null,
+  date = null,
+  now = new Date(),
+} = {}) {
   // Lazily expire holds for matching scheduled trips
   const query = {
     status: 'scheduled',
@@ -377,6 +389,23 @@ async function listAvailableTrips({ routeId = null, date = null, now = new Date(
   };
   if (routeId) query.routeId = routeId;
   if (date) query.departureDate = date;
+
+  // From/Destination filter: match admin-configured locations against route endpoints
+  if (from || destination) {
+    const routeFilter = { isActive: true };
+    if (from) routeFilter.origin = new RegExp(`^${escapeRegex(String(from).trim())}$`, 'i');
+    if (destination) {
+      routeFilter.destination = new RegExp(`^${escapeRegex(String(destination).trim())}$`, 'i');
+    }
+    const matchingRoutes = await Route.find(routeFilter).select('_id').lean();
+    const matchingIds = matchingRoutes.map((r) => String(r._id));
+    if (matchingIds.length === 0) return [];
+    if (routeId) {
+      if (!matchingIds.includes(String(routeId))) return [];
+    } else {
+      query.routeId = { $in: matchingIds };
+    }
+  }
 
   await expireOverdueHolds({ now, notify: true });
 

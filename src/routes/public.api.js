@@ -2,7 +2,7 @@
 
 const express = require('express');
 const { z } = require('zod');
-const { Route, Stop } = require('../models');
+const { Route, Stop, Location, Bus } = require('../models');
 const { env } = require('../config/env');
 const { AppError, asyncHandler } = require('../middleware/errors');
 const { validate } = require('../middleware/validate');
@@ -39,6 +39,7 @@ const {
   getBookingsForVerifiedPhone,
 } = require('../services/booking.service');
 const { formatAccraDateTime, formatPesewas } = require('../utils/time');
+const { getSharedBus } = require('../services/capacity.service');
 
 const router = express.Router();
 
@@ -72,12 +73,24 @@ const otpVerifySchema = z.object({
   code: z.string().regex(/^\d{6}$/, 'Verification code must be 6 digits'),
 });
 
+const emergencyContactSchema = z
+  .object({
+    name: z.string().trim().max(100).optional().default(''),
+    phone: z.string().trim().max(25).optional().default(''),
+    relationship: z.string().trim().max(40).optional().default(''),
+  })
+  .refine(
+    (ec) => (!ec.name && !ec.phone && !ec.relationship) || (Boolean(ec.name) && Boolean(ec.phone)),
+    { message: 'Please provide both the emergency contact name and phone number.', path: ['name'] }
+  );
+
 const createBookingSchema = z.object({
   tripId: objectIdString,
   pickupStopId: objectIdString,
   dropoffStopId: objectIdString,
   contactName: z.string().trim().min(2, 'Please enter your full name').max(100),
   email: z.string().trim().email('Invalid email address').max(160).optional().or(z.literal('')),
+  emergencyContact: emergencyContactSchema.optional(),
   seatCount: z.coerce.number().int().min(1).max(20).default(1),
   bookingType: z.enum(['pay_now', 'reservation']),
 });
@@ -106,6 +119,26 @@ router.get('/config/public', asyncHandler(async (_req, res) => {
     maxSeatsPerBooking: settings.maxSeatsPerBooking,
     freePerksText: settings.freePerksText,
     supportContacts: (settings.supportContacts || []).sort((a, b) => a.order - b.order),
+    googleMapsApiKey: env.GOOGLE_MAPS_API_KEY || '',
+  });
+}));
+
+router.get('/locations', asyncHandler(async (_req, res) => {
+  const locations = await Location.find({ isActive: true }).sort({ order: 1, name: 1 }).lean();
+  res.json({ locations });
+}));
+
+router.get('/tracking', asyncHandler(async (_req, res) => {
+  const bus = await getSharedBus();
+  res.json({
+    bus: {
+      name: bus.name,
+      plateNumber: bus.plateNumber || '',
+      capacity: bus.capacity,
+      availableSeats: Math.max(0, bus.capacity - bus.heldCount - bus.bookedCount),
+      gps: bus.gps || null,
+    },
+    serverTime: new Date().toISOString(),
   });
 }));
 
@@ -143,6 +176,8 @@ router.get('/routes', asyncHandler(async (_req, res) => {
 
 router.get('/trips', asyncHandler(async (req, res) => {
   const routeId = typeof req.query.routeId === 'string' && req.query.routeId ? req.query.routeId : null;
+  const from = typeof req.query.from === 'string' && req.query.from.trim() ? req.query.from.trim() : null;
+  const destination = typeof req.query.destination === 'string' && req.query.destination.trim() ? req.query.destination.trim() : null;
   const date = typeof req.query.date === 'string' && req.query.date ? req.query.date : null;
 
   if (routeId && !/^[0-9a-fA-F]{24}$/.test(routeId)) {
@@ -152,7 +187,7 @@ router.get('/trips', asyncHandler(async (req, res) => {
     throw new AppError(400, 'INVALID_DATE', 'Date must be YYYY-MM-DD.');
   }
 
-  const trips = await listAvailableTrips({ routeId, date });
+  const trips = await listAvailableTrips({ routeId, from, destination, date });
   res.json({ trips });
 }));
 
@@ -218,8 +253,13 @@ router.post(
       );
     }
 
+    const ec = req.body.emergencyContact;
+    const emergencyContact =
+      ec && (ec.name || ec.phone || ec.relationship) ? ec : null;
+
     const { booking, accessToken, trip, route } = await createHoldOrReservation({
       ...req.body,
+      emergencyContact,
       phoneE164: verifiedPhone,
     });
 
