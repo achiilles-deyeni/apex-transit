@@ -5,7 +5,9 @@
 - **MongoDB Atlas** cluster (M0+ works — Atlas clusters are replica sets, required for multi-document transactions!)
 - **Paystack** account (start with Test Mode keys `sk_test_...` / `pk_test_...`, switch to Live after end-to-end verification)
 - **Arkesel** account with approved Sender ID (`ApexTransit`, max 11 characters)
-- HTTPS hosting (Render, Railway, Fly.io, DigitalOcean App Platform, or VPS + Nginx + Certbot)
+- HTTPS hosting (Vercel, Render, Railway, Fly.io, DigitalOcean App Platform, or VPS + Nginx + Certbot)
+
+> **Vercel note:** `vercel.json` pins the serverless entrypoint to `api/index.js`, which connects to MongoDB before creating the Express app (`src/app.js` is a factory, not a default export). Set all production environment variables listed in §3 in the Vercel project settings; `TRUST_PROXY=1` is applied automatically in the Vercel handler.
 
 ---
 
