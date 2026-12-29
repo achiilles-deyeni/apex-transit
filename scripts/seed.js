@@ -1,4 +1,6 @@
 'use strict';
+const dns = require('node:dns');
+dns.setServers(['8.8.8.8', '1.1.1.1']);
 
 const bcrypt = require('bcrypt');
 const { env } = require('../src/config/env');
