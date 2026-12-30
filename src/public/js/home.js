@@ -14,7 +14,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
   var el = window.Apex.el;
 
-  function renderTrips(trips, from, destination) {
+  function renderTrips(trips, from, destination, options) {
+    var opts = options || {};
     tripsList.textContent = '';
     if (!trips || trips.length === 0) {
       tripsEmpty.classList.remove('d-none');
@@ -22,7 +23,12 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
     tripsEmpty.classList.add('d-none');
-    tripCount.textContent = trips.length + (trips.length === 1 ? ' trip available' : ' trips available');
+    var total = typeof opts.totalCount === 'number' ? opts.totalCount : trips.length;
+    if (opts.limitApplied && total > trips.length) {
+      tripCount.textContent = 'Showing ' + trips.length + ' of ' + total + ' upcoming trips';
+    } else {
+      tripCount.textContent = trips.length + (trips.length === 1 ? ' trip available' : ' trips available');
+    }
 
     trips.forEach(function (trip) {
       var col = el('div', { className: 'col-md-6' });
@@ -79,11 +85,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var from = fromSelect.value.trim();
     var destination = destinationSelect.value.trim();
 
-    if (!from || !destination) {
-      window.Apex.showAlert(alertBox, 'Please select both a From and a Destination location.', 'warning');
-      return;
-    }
-    if (from.toLowerCase() === destination.toLowerCase()) {
+    if (from && destination && from.toLowerCase() === destination.toLowerCase()) {
       window.Apex.showAlert(alertBox, 'From and Destination must be different.', 'warning');
       return;
     }
@@ -96,13 +98,17 @@ document.addEventListener('DOMContentLoaded', function () {
     tripsList.textContent = '';
 
     var params = new URLSearchParams();
-    params.set('from', from);
-    params.set('destination', destination);
+    if (from) params.set('from', from);
+    if (destination) params.set('destination', destination);
     if (dateInput.value) params.set('date', dateInput.value);
 
     try {
-      var data = await window.Apex.apiFetch('/api/trips?' + params.toString());
-      renderTrips(data.trips, from, destination);
+      var qs = params.toString();
+      var data = await window.Apex.apiFetch('/api/trips' + (qs ? '?' + qs : ''));
+      renderTrips(data.trips, from, destination, {
+        limitApplied: data.limitApplied,
+        totalCount: data.totalCount,
+      });
     } catch (err) {
       window.Apex.showAlert(alertBox, err.message, 'danger');
     } finally {

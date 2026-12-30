@@ -376,6 +376,7 @@ async function listAvailableTrips({
   from = null,
   destination = null,
   date = null,
+  limit = 0,
   now = new Date(),
 } = {}) {
   // Lazily expire holds for matching scheduled trips
@@ -453,7 +454,7 @@ async function listAvailableTrips({
   // Single bus serves every route: all trips share the same available seat pool.
   const remaining = Math.max(0, bus.capacity - bus.heldCount - bus.bookedCount);
 
-  return trips
+  const mapped = trips
     .filter((t) => t.routeId && t.routeId.isActive)
     .map((t) => {
       const stops = (t.routeId.stops || [])
@@ -498,6 +499,14 @@ async function listAvailableTrips({
         stops,
       };
     });
+
+  const safeLimit = Number.isFinite(Number(limit)) ? Math.max(0, Math.trunc(Number(limit))) : 0;
+  const limited = safeLimit > 0 ? mapped.slice(0, safeLimit) : mapped;
+  return {
+    trips: limited,
+    totalCount: mapped.length,
+    limitApplied: safeLimit > 0 && mapped.length > limited.length ? safeLimit : 0,
+  };
 }
 
 async function getTripDetails(tripId, now = new Date()) {

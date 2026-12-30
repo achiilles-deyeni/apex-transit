@@ -13,8 +13,8 @@
       <form id="tripSearchForm" class="row g-3 align-items-end">
         <div class="col-md-4">
           <label for="fromSelect" class="form-label fw-bold small text-uppercase">From</label>
-          <select id="fromSelect" class="form-select form-select-lg" aria-label="Travel from" required>
-            <option value="">Select origin</option>
+          <select id="fromSelect" class="form-select form-select-lg" aria-label="Travel from">
+            <option value="">Select origin (optional)</option>
             <% stops.forEach(function(stop) { %>
               <option value="<%= stop.name %>"><%= stop.name %><%= stop.landmark ? ' — ' + stop.landmark : '' %></option>
             <% }); %>
@@ -22,8 +22,8 @@
         </div>
         <div class="col-md-4">
           <label for="destinationSelect" class="form-label fw-bold small text-uppercase">Destination</label>
-          <select id="destinationSelect" class="form-select form-select-lg" aria-label="Travel destination" required>
-            <option value="">Select destination</option>
+          <select id="destinationSelect" class="form-select form-select-lg" aria-label="Travel destination">
+            <option value="">Select destination (optional)</option>
             <% stops.forEach(function(stop) { %>
               <option value="<%= stop.name %>"><%= stop.name %><%= stop.landmark ? ' — ' + stop.landmark : '' %></option>
             <% }); %>
@@ -39,7 +39,7 @@
       </form>
       <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3 small">
         <a href="/track" class="fw-bold text-decoration-none" style="color:#060B5B;">&#128205; Track Bus Live on Google Maps &rarr;</a>
-        <span class="text-muted">Select both stop points to see schedules.</span>
+        <span class="text-muted">Select stop points to filter, or click Find Trips to see upcoming departures.</span>
       </div>
     </div>
   </div>
@@ -48,7 +48,7 @@
 <main class="container py-4">
   <div id="searchPrompt" class="apx-card p-4 text-center">
     <p class="fw-bold mb-1" style="color:#060B5B;">Where are you travelling?</p>
-    <p class="text-muted small mb-0">Choose a <strong>From</strong> and <strong>Destination</strong> above, then click <strong>Find Trips</strong> to view available departures.</p>
+    <p class="text-muted small mb-0">Click <strong>Find Trips</strong> to view upcoming departures, or choose a <strong>From</strong> and <strong>Destination</strong> to filter.</p>
   </div>
 
   <div id="searchResults" class="d-none">

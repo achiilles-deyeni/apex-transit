@@ -183,6 +183,10 @@ router.get('/trips', asyncHandler(async (req, res) => {
   const from = typeof req.query.from === 'string' && req.query.from.trim() ? req.query.from.trim() : null;
   const destination = typeof req.query.destination === 'string' && req.query.destination.trim() ? req.query.destination.trim() : null;
   const date = typeof req.query.date === 'string' && req.query.date ? req.query.date : null;
+  // When the user clicks "Find Trips" with no filters, show a small default set
+  // of upcoming departures so they can pick from existing trips immediately.
+  const hasFilters = Boolean(routeId || from || destination || date);
+  const limit = hasFilters ? 0 : 6;
 
   if (routeId && !/^[0-9a-fA-F]{24}$/.test(routeId)) {
     throw new AppError(400, 'INVALID_ROUTE_ID', 'Invalid route filter.');
@@ -191,8 +195,13 @@ router.get('/trips', asyncHandler(async (req, res) => {
     throw new AppError(400, 'INVALID_DATE', 'Date must be YYYY-MM-DD.');
   }
 
-  const trips = await listAvailableTrips({ routeId, from, destination, date });
-  res.json({ trips });
+  const result = await listAvailableTrips({ routeId, from, destination, date, limit });
+  // Backward-compatible shape: keep returning `trips` as the array.
+  if (Array.isArray(result)) {
+    res.json({ trips: result });
+    return;
+  }
+  res.json({ trips: result.trips, totalCount: result.totalCount, limitApplied: result.limitApplied });
 }));
 
 router.get('/trips/:id', asyncHandler(async (req, res) => {
