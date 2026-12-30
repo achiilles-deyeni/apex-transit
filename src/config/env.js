@@ -28,7 +28,7 @@ const intFromEnv = (defaultValue, min = 0) =>
 const baseSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: intFromEnv(3000, 1),
-  APP_BASE_URL: z.string().url().default('http://localhost:3000'),
+  APP_BASE_URL: z.string().url().default('https://apex-transit-sigma.vercel.app'),
   TRUST_PROXY: intFromEnv(0, 0),
 
   MONGODB_URI: z.string().default(''),
@@ -41,7 +41,7 @@ const baseSchema = z.object({
   PAYSTACK_SECRET_KEY: z.string().default(''),
   PAYSTACK_PUBLIC_KEY: z.string().default(''),
   PAYSTACK_WEBHOOK_SECRET: z.string().default(''),
-  PAYSTACK_CALLBACK_URL: z.string().default('http://localhost:3000/payment/callback'),
+  PAYSTACK_CALLBACK_URL: z.string().default('https://apex-transit-sigma.vercel.app/payment/callback'),
   PAYSTACK_FALLBACK_EMAIL_DOMAIN: z.string().default('bookings.apextransit.example'),
 
   SMS_MODE: z.enum(['dev', 'arkesel']).default('dev'),

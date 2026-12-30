@@ -66,10 +66,10 @@ npm test
 ```
 
 Visit:
-- Passenger site: `http://localhost:3000/`
-- Live bus tracking (Google Maps): `http://localhost:3000/track`
-- Booking lookup: `http://localhost:3000/bookings/lookup`
-- Admin login: `http://localhost:3000/admin/login`
+- Passenger site: `https://apex-transit-sigma.vercel.app/`
+- Live bus tracking (Google Maps): `https://apex-transit-sigma.vercel.app/track`
+- Booking lookup: `https://apex-transit-sigma.vercel.app/bookings/lookup`
+- Admin login: `https://apex-transit-sigma.vercel.app/admin/login`
 
 ---
 
