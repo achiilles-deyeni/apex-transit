@@ -9,7 +9,13 @@ let activeProvider = null;
 
 function getSmsProvider() {
   if (activeProvider) return activeProvider;
-  if (env.SMS_MODE === 'arkesel' && env.ARKESEL_API_KEY) {
+  if (env.SMS_MODE === 'arkesel') {
+    if (!env.ARKESEL_API_KEY) {
+      throw new Error('SMS_MODE=arkesel requires ARKESEL_API_KEY (refusing to fall back to simulated SMS)');
+    }
+    if (env.NODE_ENV === 'production' && env.ARKESEL_SANDBOX) {
+      console.warn('WARNING: ARKESEL_SANDBOX=true in production; SMS messages are simulated and will not be delivered.');
+    }
     activeProvider = new ArkeselSmsProvider({
       apiKey: env.ARKESEL_API_KEY,
       sandbox: env.ARKESEL_SANDBOX,

@@ -69,7 +69,7 @@ async function requestOtp({ phone, purpose }) {
       ? `Your Apex Transit verification code is [REDACTED]. It expires in ${OTP_EXPIRY_MINUTES} minutes.`
       : message;
 
-  await sendSms({
+  const delivery = await sendSms({
     idempotencyKey: `otp:${challenge._id}`,
     type: 'otp_verification',
     to: phoneE164,
@@ -77,6 +77,15 @@ async function requestOtp({ phone, purpose }) {
     storedBody,
     maxAttempts: 1,
   });
+
+  if (delivery.error) {
+    console.error(`OTP SMS delivery failed for ${phoneE164}:`, delivery.error.message);
+    throw new AppError(
+      502,
+      'SMS_DELIVERY_FAILED',
+      'We could not send the verification code by SMS. Please try again later or contact support.'
+    );
+  }
 
   return {
     phoneE164,

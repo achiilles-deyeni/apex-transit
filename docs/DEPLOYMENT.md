@@ -86,6 +86,10 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 - **Health check:** Monitor `GET /api/health` (returns `200 { ok: true }` when MongoDB is connected).
 - **Backups:** Enable automated daily Atlas snapshots (M2+ / Cloud Backup).
 - **Attention queue:** Review `/admin` → **Payments** daily for any `amount_mismatch` or `late_overbooked_refund_needed` records.
-- **Failed SMS:** Review `/admin` → **SMS** for messages that exhausted automatic backoff retries.
+- **Failed SMS:** Review `/admin` → **SMS** for messages that exhausted automatic backoff retries (OTP failures are recorded with `lastError` and are not retried).
+- **OTP never arrives on mobile:**
+  1. Check `/admin` → **SMS**: if `provider=dev` and `status=simulated`, the server is running `SMS_MODE=dev` — set `SMS_MODE=arkesel`, `ARKESEL_API_KEY`, and `ARKESEL_SANDBOX=false` in the host's environment (e.g. Vercel Project Settings → Environment Variables) and redeploy.
+  2. If `status=failed`, inspect `lastError`. `This Sender ID have Blocked By Administrator` or a rejected sender ID means the Arkesel Sender ID (`SMS_SENDER_ID`) still needs verification documents on the Arkesel dashboard. Check status via `GET https://sms.arkesel.com/api/v3/sender-ids/<SENDER_ID>/status` with the `api-key` header.
+  3. Confirm the Arkesel account has SMS credits via `GET https://sms.arkesel.com/api/v2/clients/balance-details`.
 - **Logs:** Never log secrets, Paystack secret keys, or OTP codes. Standard startup errors and unhandled exceptions go to stderr/stdout for your host's log aggregator.
 - **Counter reconciliation:** If you ever suspect drift between `Trip.heldCount`/`bookedCount` and actual bookings, trigger `POST /api/admin/trips/:id/reconcile`.

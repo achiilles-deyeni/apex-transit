@@ -1,5 +1,9 @@
 'use strict';
 
+// Tests always use the simulated SMS provider, regardless of local .env settings.
+process.env.NODE_ENV = 'test';
+process.env.SMS_MODE = 'dev';
+
 const mongoose = require('mongoose');
 const { MongoMemoryReplSet } = require('mongodb-memory-server');
 const { ensureAllIndexes } = require('../src/config/db');

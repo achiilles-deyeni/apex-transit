@@ -91,7 +91,10 @@ function loadEnv(raw = process.env) {
         throw new Error(`Missing or weak required production env var: ${name} (min ${minLen} chars)`);
       }
     }
-    if (data.SMS_MODE === 'arkesel' && !data.ARKESEL_API_KEY) {
+    if (data.SMS_MODE !== 'arkesel') {
+      throw new Error('SMS_MODE=arkesel is required in production (dev SMS mode simulates messages and never delivers them)');
+    }
+    if (!data.ARKESEL_API_KEY) {
       throw new Error('ARKESEL_API_KEY is required when SMS_MODE=arkesel in production');
     }
   } else {
