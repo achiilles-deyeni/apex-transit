@@ -302,28 +302,50 @@ async function moveBookingToTrip({
 
       const qty = booking.seatCount;
       const isPaid = booking.status === 'paid';
-
-      // Claim capacity on target trip atomically
       const incField = isPaid ? 'bookedCount' : 'heldCount';
-      const updatedTarget = await Trip.findOneAndUpdate(
-        {
-          _id: targetTrip._id,
-          status: 'scheduled',
-          $expr: { $lte: [{ $add: ['$heldCount', '$bookedCount', qty] }, '$capacity'] },
-        },
-        { $inc: { [incField]: qty } },
-        { new: true, session }
-      );
-      if (!updatedTarget) {
-        throw new AppError(409, 'TARGET_TRIP_FULL', 'Target trip does not have enough free places.');
-      }
+      const bus = await getSharedBus({ session });
+      const oldTrip = await Trip.findById(oldTripId).session(session);
+      const sameBus = oldTrip && String(oldTrip.busId) === String(targetTrip.busId);
 
-      // Release capacity on old trip
-      await Trip.findOneAndUpdate(
-        { _id: oldTripId, [incField]: { $gte: qty } },
-        { $inc: { [incField]: -qty } },
-        { session }
-      );
+      if (sameBus) {
+        // Same shared bus: the seat is already held/booked on the bus. Only move the trip counters.
+        const updatedTarget = await Trip.findOneAndUpdate(
+          {
+            _id: targetTrip._id,
+            status: 'scheduled',
+            $expr: { $lte: [{ $add: ['$heldCount', '$bookedCount', qty] }, '$capacity'] },
+          },
+          { $inc: { [incField]: qty } },
+          { new: true, session }
+        );
+        if (!updatedTarget) {
+          throw new AppError(409, 'TARGET_TRIP_FULL', 'Target trip does not have enough free places.');
+        }
+        await Trip.findOneAndUpdate(
+          { _id: oldTripId, [incField]: { $gte: qty } },
+          { $inc: { [incField]: -qty } },
+          { session }
+        );
+      } else {
+        // Different bus (future-proof): claim on target bus then release on old bus.
+        const claimedBus = await claimCapacity({
+          busId: targetTrip.busId,
+          tripId: targetTrip._id,
+          qty,
+          field: incField,
+          session,
+        });
+        if (!claimedBus) {
+          throw new AppError(409, 'TARGET_TRIP_FULL', 'Target trip does not have enough free places.');
+        }
+        await releaseCapacity({
+          busId: oldTrip.busId,
+          tripId: oldTripId,
+          qty,
+          field: incField,
+          session,
+        });
+      }
 
       booking.tripId = targetTrip._id;
       booking.routeId = targetRoute._id;
