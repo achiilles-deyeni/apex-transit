@@ -260,7 +260,7 @@ describe('Phase 4: Seat Selection, Auto-Assign & Tickets', () => {
     // Smoke test SSR routes
     const home = await request(app).get('/');
     assert.equal(home.status, 200);
-    assert.match(home.text, /APEX/);
+    assert.match(home.text, /\/images\/apex-transit-badge\.png/);
 
     const bookPage = await request(app).get(`/book/${trip._id}`);
     assert.equal(bookPage.status, 200);

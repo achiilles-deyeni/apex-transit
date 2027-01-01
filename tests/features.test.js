@@ -2,6 +2,8 @@
 
 const { describe, it, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const request = require('supertest');
 const { startTestDb, clearTestDb, stopTestDb } = require('./setup');
 const { createApp } = require('../src/app');
@@ -278,5 +280,39 @@ describe('Homepage Stop Dropdowns, Emergency Contact & Live GPS Tracking', () =>
     // CSP must permit Google Maps scripts and embeds
     assert.match(trackPage.headers['content-security-policy'], /maps\.googleapis\.com/);
     assert.match(trackPage.headers['content-security-policy'], /maps\.google\.com/);
+  });
+
+  it('uses the ApexTransitBadge logo on every website page', async () => {
+    await seedDatabase({ quiet: true });
+    const badge = '/images/apex-transit-badge.png';
+    const img = await request(app).get(badge);
+    assert.equal(img.status, 200);
+    assert.equal(img.headers['content-type'], 'image/png');
+    assert.ok(img.body.length > 1000);
+
+    for (const url of ['/', '/track', '/bookings/lookup', '/admin/login']) {
+      const page = await request(app).get(url);
+      assert.equal(page.status, 200);
+      assert.ok(page.text.includes(badge), `${url} is missing the badge logo`);
+    }
+
+    const owner = await loginAs(app, env.SEED_OWNER_EMAIL, env.SEED_OWNER_PASSWORD);
+    const dashboard = await owner.agent.get('/admin');
+    assert.equal(dashboard.status, 200);
+    assert.ok(dashboard.text.includes(badge));
+
+    // No legacy text wordmark remains in any view template
+    const viewsDir = path.join(__dirname, '..', 'src', 'views');
+    function walk(dir) {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (entry.name.endsWith('.ejs')) {
+          assert.doesNotMatch(fs.readFileSync(full, 'utf8'), /APEX\s*<?span>\s*(TRANSIT|ADMIN)/,
+            `${full} still contains the default text logo`);
+        }
+      }
+    }
+    walk(viewsDir);
   });
 });

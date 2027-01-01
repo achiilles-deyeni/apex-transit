@@ -239,7 +239,7 @@ describe('Phase 6: Admin Dashboard, RBAC, Check-in, Manifests & Audit', () => {
 
     const dashPage = await owner.agent.get('/admin');
     assert.equal(dashPage.status, 200);
-    assert.match(dashPage.text, /APEX/);
+    assert.match(dashPage.text, /\/images\/apex-transit-badge\.png/);
 
     const loginPage = await request(app).get('/admin/login');
     assert.equal(loginPage.status, 200);

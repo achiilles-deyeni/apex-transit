@@ -32,6 +32,8 @@ main {
 }
 
 .apx-brand {
+  display: inline-flex;
+  align-items: center;
   color: var(--apx-white);
   font-weight: 900;
   letter-spacing: 0.04em;
@@ -46,6 +48,13 @@ main {
 
 .apx-brand:hover {
   color: var(--apx-white);
+}
+
+.apx-brand-logo,
+.apx-ticket-brand-logo {
+  display: block;
+  height: 40px;
+  width: auto;
 }
 
 /* Hero */
